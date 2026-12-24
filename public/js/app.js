@@ -8,6 +8,7 @@ import {
   removeFavoriteStore,
 } from './api.js';
 import { renderStorePage } from './store.js';
+import { renderAccountPage, renderFavoritesPage, renderCartPage } from './pages.js';
 
 const appEl = document.getElementById('app');
 const navAccountEl = document.getElementById('nav-account');
@@ -18,6 +19,7 @@ const state = {
   user: null,
   cartCount: 0,
   categories: [],
+  previousHash: '#/',
 };
 
 let renderToken = 0;
@@ -447,6 +449,34 @@ function renderPlaceholder({ navKey, title, subtitle, message, backHref = '#/', 
 async function renderCurrentRoute() {
   const token = ++renderToken;
   const route = parseRoute();
+  const currentHash = window.location.hash || '#/';
+
+  if (route.name !== 'account' && route.name !== 'notfound') {
+    state.previousHash = currentHash;
+  }
+
+  const pageCtx = {
+    appEl,
+    state,
+    isCurrent: () => token === renderToken,
+    escapeHtml,
+    showToast,
+    updateHeaderUI,
+    handleUnauthorized: () => {
+      state.user = null;
+      state.cartCount = 0;
+      updateHeaderUI();
+      showToast('Sesiunea a expirat. Conecteaza-te din nou.', {
+        linkHref: '#/cont',
+        linkText: 'Mergi la Cont',
+      });
+    },
+    getStoreMonogram,
+    formatItemsCount,
+    formatSlugLabel,
+    renderErrorBox,
+    renderStarIcon,
+  };
 
   switch (route.name) {
     case 'home':
@@ -457,52 +487,19 @@ async function renderCurrentRoute() {
       break;
     case 'store':
       updateActiveNav('home');
-      await renderStorePage(route.slug, {
-        appEl,
-        state,
-        isCurrent: () => token === renderToken,
-        escapeHtml,
-        showToast,
-        updateHeaderUI,
-        handleUnauthorized: () => {
-          state.user = null;
-          state.cartCount = 0;
-          updateHeaderUI();
-          showToast('Sesiunea a expirat. Conecteaza-te din nou.', {
-            linkHref: '#/cont',
-            linkText: 'Mergi la Cont',
-          });
-        },
-        getStoreMonogram,
-        formatItemsCount,
-        formatSlugLabel,
-        renderErrorBox,
-        renderStarIcon,
-      });
+      await renderStorePage(route.slug, pageCtx);
       break;
     case 'favorites':
-      renderPlaceholder({
-        navKey: 'favorites',
-        title: 'Favorite',
-        subtitle: 'Magazinele si produsele tale salvate',
-        message: 'Pagina completa de favorite va fi disponibila in pasul urmator.',
-      });
+      updateActiveNav('favorites');
+      await renderFavoritesPage(pageCtx);
       break;
     case 'cart':
-      renderPlaceholder({
-        navKey: 'cart',
-        title: 'Cos',
-        subtitle: 'Produsele selectate din catalog',
-        message: 'Gestionarea cosului de produse va fi disponibila in pasul urmator.',
-      });
+      updateActiveNav('cart');
+      await renderCartPage(pageCtx);
       break;
     case 'account':
-      renderPlaceholder({
-        navKey: 'account',
-        title: state.user ? `Cont: ${state.user.username}` : 'Cont',
-        subtitle: state.user ? 'Esti conectat' : 'Autentificare si inregistrare',
-        message: 'Formularele de autentificare si gestionarea contului vor fi disponibile in pasul urmator.',
-      });
+      updateActiveNav('account');
+      await renderAccountPage(pageCtx);
       break;
     default:
       renderPlaceholder({

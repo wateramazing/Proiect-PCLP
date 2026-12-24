@@ -78,6 +78,26 @@ export async function getMe() {
   return apiRequest('/api/auth/me');
 }
 
+export async function register(email, username, password) {
+  return apiRequest('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, username, password }),
+  });
+}
+
+export async function login(email, password) {
+  return apiRequest('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function logout() {
+  return apiRequest('/api/auth/logout', {
+    method: 'POST',
+  });
+}
+
 export async function getCart() {
   return apiRequest('/api/cart');
 }
@@ -87,6 +107,29 @@ export async function addToCart(productId, quantity = 1) {
     method: 'POST',
     body: JSON.stringify({ productId, quantity }),
   });
+}
+
+export async function updateCartItem(productId, quantity) {
+  return apiRequest(`/api/cart/${encodeURIComponent(productId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ quantity }),
+  });
+}
+
+export async function removeFromCart(productId) {
+  return apiRequest(`/api/cart/${encodeURIComponent(productId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function clearCart() {
+  return apiRequest('/api/cart', {
+    method: 'DELETE',
+  });
+}
+
+export async function getFavoriteStores() {
+  return apiRequest('/api/favorites/stores');
 }
 
 export async function addFavoriteStore(storeId) {
@@ -100,6 +143,10 @@ export async function removeFavoriteStore(storeId) {
   return apiRequest(`/api/favorites/stores/${encodeURIComponent(storeId)}`, {
     method: 'DELETE',
   });
+}
+
+export async function getFavoriteItems() {
+  return apiRequest('/api/favorites/items');
 }
 
 export async function addFavoriteItem(itemType, itemId) {
