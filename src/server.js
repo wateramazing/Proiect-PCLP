@@ -4,6 +4,8 @@ const express = require('express');
 const { initDb, resolveDbPath } = require('./db');
 const catalogRouter = require('./routes/catalog');
 const authRouter = require('./routes/auth');
+const favoritesRouter = require('./routes/favorites');
+const cartRouter = require('./routes/cart');
 const { getJwtSecret } = require('./middleware/auth');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -18,6 +20,8 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/favorites', favoritesRouter);
+app.use('/api/cart', cartRouter);
 app.use('/api', catalogRouter);
 
 // 404 pentru rute /api/* inexistente
