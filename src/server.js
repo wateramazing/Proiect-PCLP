@@ -3,6 +3,8 @@ require('dotenv').config();
 const express = require('express');
 const { initDb, resolveDbPath } = require('./db');
 const catalogRouter = require('./routes/catalog');
+const authRouter = require('./routes/auth');
+const { getJwtSecret } = require('./middleware/auth');
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -15,6 +17,7 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.use('/api/auth', authRouter);
 app.use('/api', catalogRouter);
 
 // 404 pentru rute /api/* inexistente
@@ -32,6 +35,7 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
+  getJwtSecret();
   app.listen(PORT, () => {
     console.log(`Server MiniMall Reduceri pornit pe http://localhost:${PORT}`);
     console.log(`Baza de date SQLite: ${resolveDbPath()}`);
