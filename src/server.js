@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const path = require('node:path');
 const express = require('express');
 const { initDb, resolveDbPath } = require('./db');
 const catalogRouter = require('./routes/catalog');
@@ -28,6 +29,9 @@ app.use('/api', catalogRouter);
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'Ruta API nu a fost gasita.' });
 });
+
+// Fisiere statice pentru frontend (public/)
+app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Middleware simplu de tratare a erorilor
 app.use((err, req, res, next) => {

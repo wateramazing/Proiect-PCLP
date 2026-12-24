@@ -1,0 +1,535 @@
+import {
+  ApiError,
+  getCategories,
+  getStores,
+  getMe,
+  getCart,
+  addFavoriteStore,
+  removeFavoriteStore,
+} from './api.js';
+
+const appEl = document.getElementById('app');
+const navAccountEl = document.getElementById('nav-account');
+const cartBadgeEl = document.getElementById('cart-badge');
+const toastContainerEl = document.getElementById('toast-container');
+
+const state = {
+  user: null,
+  cartCount: 0,
+  categories: [],
+};
+
+let renderToken = 0;
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function showToast(message, { linkHref = '', linkText = '', type = 'info', duration = 3500 } = {}) {
+  const toast = document.createElement('div');
+  toast.className = `toast${type === 'error' ? ' toast-error' : ''}`;
+
+  const textSpan = document.createElement('span');
+  textSpan.textContent = message;
+  toast.appendChild(textSpan);
+
+  if (linkHref && linkText) {
+    const link = document.createElement('a');
+    link.href = linkHref;
+    link.className = 'toast-link';
+    link.textContent = linkText;
+    toast.appendChild(link);
+  }
+
+  toastContainerEl.appendChild(toast);
+
+  window.setTimeout(() => {
+    toast.remove();
+  }, duration);
+}
+
+function updateHeaderUI() {
+  if (state.user && state.user.username) {
+    navAccountEl.textContent = state.user.username;
+    navAccountEl.title = `Cont: ${state.user.username}`;
+  } else {
+    navAccountEl.textContent = 'Cont';
+    navAccountEl.title = 'Cont si autentificare';
+  }
+
+  if (state.cartCount > 0) {
+    cartBadgeEl.textContent = String(state.cartCount);
+    cartBadgeEl.hidden = false;
+  } else {
+    cartBadgeEl.textContent = '0';
+    cartBadgeEl.hidden = true;
+  }
+}
+
+function updateActiveNav(routeKey) {
+  const links = document.querySelectorAll('.nav-link[data-nav]');
+  for (const link of links) {
+    const isActive = link.dataset.nav === routeKey;
+    link.classList.toggle('is-active', isActive);
+    if (isActive) {
+      link.setAttribute('aria-current', 'page');
+    } else {
+      link.removeAttribute('aria-current');
+    }
+  }
+}
+
+function getCategoryIcon(slug) {
+  const key = String(slug || '').toLowerCase();
+  if (key.includes('haine')) {
+    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path>
+    </svg>`;
+  }
+  if (key.includes('tehnologie') || key.includes('tech')) {
+    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+      <line x1="8" y1="21" x2="16" y2="21"></line>
+      <line x1="12" y1="17" x2="12" y2="21"></line>
+    </svg>`;
+  }
+  if (key.includes('cosmetic') || key.includes('ingrijire')) {
+    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"></path>
+    </svg>`;
+  }
+  if (key.includes('mancare') || key.includes('food')) {
+    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"></path>
+      <path d="M7 2v20"></path>
+      <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"></path>
+    </svg>`;
+  }
+  return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+    <line x1="7" y1="7" x2="7.01" y2="7"></line>
+  </svg>`;
+}
+
+function getStoreMonogram(name) {
+  const cleaned = String(name || '').trim();
+  if (!cleaned) return '?';
+  const words = cleaned.split(/[\s&/-]+/).filter(Boolean);
+  if (words.length >= 2) {
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+function formatStoreCount(count) {
+  const n = Number(count) || 0;
+  return n === 1 ? '1 magazin' : `${n} magazine`;
+}
+
+function formatItemsCount(count, categoryType) {
+  const n = Number(count) || 0;
+  if (categoryType === 'food') {
+    return n === 1 ? '1 oferta activa' : `${n} oferte active`;
+  }
+  return n === 1 ? '1 produs redus' : `${n} produse reduse`;
+}
+
+function formatSlugLabel(slug) {
+  return String(slug || '')
+    .replaceAll('-', ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function parseRoute() {
+  const rawHash = window.location.hash || '#/';
+  const path = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  const cleanPath = normalized.replace(/\/+$/, '') || '/';
+
+  if (cleanPath === '/') {
+    return { name: 'home' };
+  }
+
+  const categoryMatch = cleanPath.match(/^\/categorie\/([^/]+)$/);
+  if (categoryMatch) {
+    return { name: 'category', slug: decodeURIComponent(categoryMatch[1]) };
+  }
+
+  const storeMatch = cleanPath.match(/^\/magazin\/([^/]+)$/);
+  if (storeMatch) {
+    return { name: 'store', slug: decodeURIComponent(storeMatch[1]) };
+  }
+
+  if (cleanPath === '/favorite') {
+    return { name: 'favorites' };
+  }
+
+  if (cleanPath === '/cos') {
+    return { name: 'cart' };
+  }
+
+  if (cleanPath === '/cont') {
+    return { name: 'account' };
+  }
+
+  return { name: 'notfound' };
+}
+
+function renderLoadingSkeleton(count = 4, gridClass = 'categories-grid') {
+  const items = Array.from({ length: count }, () => '<div class="skeleton-card"></div>').join('');
+  return `<div class="${escapeHtml(gridClass)}" aria-busy="true" aria-label="Se incarca">${items}</div>`;
+}
+
+function renderErrorBox({ title = 'Nu am putut incarca datele', message, retryLabel = 'Reincearca', backHref = '', backLabel = '' }) {
+  return `
+    <div class="state-box state-box-error" role="alert">
+      <h2 class="state-title">${escapeHtml(title)}</h2>
+      <p class="state-text">${escapeHtml(message)}</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        ${retryLabel ? `<button type="button" class="btn btn-primary" id="retry-btn">${escapeHtml(retryLabel)}</button>` : ''}
+        ${backHref ? `<a href="${escapeHtml(backHref)}" class="btn">${escapeHtml(backLabel || 'Inapoi')}</a>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderStarIcon(isActive) {
+  return `<svg width="18" height="18" viewBox="0 0 24 24" fill="${isActive ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+  </svg>`;
+}
+
+async function renderHome(token) {
+  updateActiveNav('home');
+  document.title = 'MiniMall Reduceri';
+
+  appEl.innerHTML = `
+    <section class="page-header">
+      <h1 class="page-title">Alege o categorie</h1>
+      <p class="page-subtitle">Vezi rapid reducerile si ofertele active din magazinele preferate de mall.</p>
+    </section>
+    <div id="home-content">${renderLoadingSkeleton(4, 'categories-grid')}</div>
+  `;
+
+  const contentEl = document.getElementById('home-content');
+  try {
+    const data = await getCategories();
+    if (token !== renderToken) return;
+
+    const categories = Array.isArray(data?.categories) ? data.categories : [];
+    state.categories = categories;
+
+    if (categories.length === 0) {
+      contentEl.innerHTML = `
+        <div class="state-box">
+          <h2 class="state-title">Nu exista categorii momentan</h2>
+          <p class="state-text">Revino in curand sau incearca sa reincarci pagina.</p>
+          <button type="button" class="btn btn-primary" id="retry-btn">Reincearca</button>
+        </div>
+      `;
+      document.getElementById('retry-btn')?.addEventListener('click', () => renderCurrentRoute());
+      return;
+    }
+
+    contentEl.innerHTML = `
+      <div class="categories-grid">
+        ${categories
+          .map(
+            (cat) => `
+              <a href="#/categorie/${encodeURIComponent(cat.slug)}" class="card card-interactive category-card">
+                <div class="category-icon-wrap">
+                  ${getCategoryIcon(cat.slug)}
+                </div>
+                <div class="category-body">
+                  <h2 class="category-title">${escapeHtml(cat.name)}</h2>
+                  <p class="category-meta">${escapeHtml(formatStoreCount(cat.store_count))}</p>
+                </div>
+                <svg class="category-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </a>
+            `,
+          )
+          .join('')}
+      </div>
+    `;
+  } catch (err) {
+    if (token !== renderToken) return;
+    contentEl.innerHTML = renderErrorBox({
+      message: err?.message || 'A aparut o eroare la incarcarea categoriilor.',
+      retryLabel: 'Reincearca',
+    });
+    document.getElementById('retry-btn')?.addEventListener('click', () => renderCurrentRoute());
+  }
+}
+
+function renderStoresMarkup(stores) {
+  if (stores.length === 0) {
+    return `
+      <div class="state-box">
+        <h2 class="state-title">Nu exista magazine in aceasta categorie</h2>
+        <p class="state-text">Alege o alta categorie pentru a vedea reducerile disponibile.</p>
+        <a href="#/" class="btn">Inapoi la categorii</a>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="stores-grid">
+      ${stores
+        .map((store) => {
+          const isFav = Boolean(store.is_favorite);
+          const countText = formatItemsCount(store.items_count, store.category_type);
+          const favLabel = isFav
+            ? `Scoate ${store.name} din favorite`
+            : `Adauga ${store.name} la favorite`;
+
+          return `
+            <article class="card card-interactive store-card${isFav ? ' is-favorite' : ''}">
+              <a href="#/magazin/${encodeURIComponent(store.slug)}" class="store-card-link">
+                <div class="store-monogram" aria-hidden="true">${escapeHtml(getStoreMonogram(store.name))}</div>
+                <div class="store-info">
+                  <div class="store-name-row">
+                    <h2 class="store-name">${escapeHtml(store.name)}</h2>
+                    ${isFav ? '<span class="badge badge-warning">Favorit</span>' : ''}
+                  </div>
+                  <p class="store-meta">${escapeHtml(countText)}</p>
+                </div>
+              </a>
+              <button
+                type="button"
+                class="fav-btn${isFav ? ' is-active' : ''}"
+                data-store-id="${escapeHtml(store.id)}"
+                data-is-favorite="${isFav ? 'true' : 'false'}"
+                data-store-name="${escapeHtml(store.name)}"
+                aria-label="${escapeHtml(favLabel)}"
+                aria-pressed="${isFav ? 'true' : 'false'}"
+                title="${escapeHtml(favLabel)}"
+              >
+                ${renderStarIcon(isFav)}
+              </button>
+            </article>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+async function renderCategory(slug, token) {
+  updateActiveNav('home');
+  const cachedCategory = state.categories.find((c) => c.slug.toLowerCase() === slug.toLowerCase());
+  const initialTitle = cachedCategory ? cachedCategory.name : formatSlugLabel(slug);
+  document.title = `${initialTitle} — MiniMall Reduceri`;
+
+  appEl.innerHTML = `
+    <section class="page-header">
+      <a href="#/" class="back-link">&larr; Categorii</a>
+      <h1 class="page-title" id="category-title">${escapeHtml(initialTitle)}</h1>
+      <p class="page-subtitle" id="category-subtitle">Se incarca lista de magazine...</p>
+    </section>
+    <div id="category-content">${renderLoadingSkeleton(6, 'stores-grid')}</div>
+  `;
+
+  const titleEl = document.getElementById('category-title');
+  const subtitleEl = document.getElementById('category-subtitle');
+  const contentEl = document.getElementById('category-content');
+
+  try {
+    const data = await getStores(slug);
+    if (token !== renderToken) return;
+
+    const stores = Array.isArray(data?.stores) ? data.stores : [];
+    const categoryName = stores[0]?.category_name || initialTitle;
+    titleEl.textContent = categoryName;
+    subtitleEl.textContent = `${formatStoreCount(stores.length)}${state.user ? ' · Magazinele favorite apar primele' : ''}`;
+    document.title = `${categoryName} — MiniMall Reduceri`;
+
+    contentEl.innerHTML = renderStoresMarkup(stores);
+    bindFavoriteButtons(contentEl, slug, token);
+  } catch (err) {
+    if (token !== renderToken) return;
+    const isInvalid = err instanceof ApiError && (err.status === 400 || err.status === 404);
+    subtitleEl.textContent = '';
+
+    if (isInvalid) {
+      titleEl.textContent = 'Categorie indisponibila';
+      contentEl.innerHTML = renderErrorBox({
+        title: 'Categoria nu exista',
+        message: 'Categoria cautata nu a fost gasita. Alege una dintre categoriile disponibile.',
+        retryLabel: '',
+        backHref: '#/',
+        backLabel: 'Inapoi la categorii',
+      });
+      return;
+    }
+
+    contentEl.innerHTML = renderErrorBox({
+      message: err?.message || 'A aparut o eroare la incarcarea magazinelor.',
+      retryLabel: 'Reincearca',
+      backHref: '#/',
+      backLabel: 'Inapoi la categorii',
+    });
+    document.getElementById('retry-btn')?.addEventListener('click', () => renderCurrentRoute());
+  }
+}
+
+function bindFavoriteButtons(container, categorySlug, token) {
+  const buttons = container.querySelectorAll('.fav-btn[data-store-id]');
+  for (const btn of buttons) {
+    btn.addEventListener('click', async () => {
+      if (!state.user) {
+        showToast('Conecteaza-te pentru a salva magazine la favorite.', {
+          linkHref: '#/cont',
+          linkText: 'Mergi la Cont',
+        });
+        return;
+      }
+
+      const storeId = Number(btn.dataset.storeId);
+      const isCurrentlyFavorite = btn.dataset.isFavorite === 'true';
+      const storeName = btn.dataset.storeName || 'Magazinul';
+
+      btn.disabled = true;
+      try {
+        if (isCurrentlyFavorite) {
+          await removeFavoriteStore(storeId);
+          showToast(`${storeName} a fost scos din favorite.`);
+        } else {
+          await addFavoriteStore(storeId);
+          showToast(`${storeName} a fost adaugat la favorite.`);
+        }
+
+        if (token !== renderToken) return;
+        await renderCategory(categorySlug, token);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          state.user = null;
+          state.cartCount = 0;
+          updateHeaderUI();
+          showToast('Sesiunea a expirat. Conecteaza-te din nou.', {
+            linkHref: '#/cont',
+            linkText: 'Mergi la Cont',
+          });
+        } else {
+          showToast(err?.message || 'Nu am putut actualiza lista de favorite.', { type: 'error' });
+        }
+        btn.disabled = false;
+      }
+    });
+  }
+}
+
+function renderPlaceholder({ navKey, title, subtitle, message, backHref = '#/', backLabel = 'Inapoi la categorii' }) {
+  updateActiveNav(navKey);
+  document.title = `${title} — MiniMall Reduceri`;
+
+  appEl.innerHTML = `
+    <section class="page-header">
+      <a href="${escapeHtml(backHref)}" class="back-link">&larr; ${escapeHtml(backLabel)}</a>
+      <h1 class="page-title">${escapeHtml(title)}</h1>
+      ${subtitle ? `<p class="page-subtitle">${escapeHtml(subtitle)}</p>` : ''}
+    </section>
+    <div class="state-box">
+      <h2 class="state-title">In curs de pregatire</h2>
+      <p class="state-text">${escapeHtml(message)}</p>
+      <a href="${escapeHtml(backHref)}" class="btn btn-primary">${escapeHtml(backLabel)}</a>
+    </div>
+  `;
+}
+
+async function renderCurrentRoute() {
+  const token = ++renderToken;
+  const route = parseRoute();
+
+  switch (route.name) {
+    case 'home':
+      await renderHome(token);
+      break;
+    case 'category':
+      await renderCategory(route.slug, token);
+      break;
+    case 'store':
+      renderPlaceholder({
+        navKey: 'home',
+        title: formatSlugLabel(route.slug),
+        subtitle: 'Catalog magazin',
+        message: 'Lista de produse reduse, oferte si filtre va fi adaugata in pasul urmator.',
+        backHref: '#/',
+        backLabel: 'Inapoi la categorii',
+      });
+      break;
+    case 'favorites':
+      renderPlaceholder({
+        navKey: 'favorites',
+        title: 'Favorite',
+        subtitle: 'Magazinele si produsele tale salvate',
+        message: 'Pagina completa de favorite va fi disponibila in pasul urmator.',
+      });
+      break;
+    case 'cart':
+      renderPlaceholder({
+        navKey: 'cart',
+        title: 'Cos',
+        subtitle: 'Produsele selectate din catalog',
+        message: 'Gestionarea cosului de produse va fi disponibila in pasul urmator.',
+      });
+      break;
+    case 'account':
+      renderPlaceholder({
+        navKey: 'account',
+        title: state.user ? `Cont: ${state.user.username}` : 'Cont',
+        subtitle: state.user ? 'Esti conectat' : 'Autentificare si inregistrare',
+        message: 'Formularele de autentificare si gestionarea contului vor fi disponibile in pasul urmator.',
+      });
+      break;
+    default:
+      renderPlaceholder({
+        navKey: 'home',
+        title: 'Pagina nu a fost gasita',
+        subtitle: 'Adresa accesata nu exista',
+        message: 'Revino la pagina principala pentru a alege o categorie.',
+      });
+      break;
+  }
+}
+
+async function initSession() {
+  try {
+    const meData = await getMe();
+    state.user = meData?.user || null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      state.user = null;
+    } else {
+      state.user = null;
+    }
+  }
+
+  if (state.user) {
+    try {
+      const cartData = await getCart();
+      state.cartCount = Number(cartData?.summary?.totalQuantity) || 0;
+    } catch {
+      state.cartCount = 0;
+    }
+  } else {
+    state.cartCount = 0;
+  }
+
+  updateHeaderUI();
+}
+
+async function bootstrap() {
+  updateHeaderUI();
+  await initSession();
+  window.addEventListener('hashchange', renderCurrentRoute);
+  await renderCurrentRoute();
+}
+
+bootstrap();
