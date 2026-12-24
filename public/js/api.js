@@ -57,12 +57,36 @@ export async function getStores(categorySlug) {
   return apiRequest(`/api/stores${query}`);
 }
 
+export async function getStoreItems(slug, params = {}) {
+  const searchParams = new URLSearchParams();
+  for (const [key, rawValue] of Object.entries(params || {})) {
+    if (rawValue === null || rawValue === undefined) {
+      continue;
+    }
+    const value = String(rawValue).trim();
+    if (value === '' || value.toLowerCase() === 'toate') {
+      continue;
+    }
+    searchParams.set(key, value);
+  }
+  const query = searchParams.toString();
+  const suffix = query ? `?${query}` : '';
+  return apiRequest(`/api/stores/${encodeURIComponent(slug)}/items${suffix}`);
+}
+
 export async function getMe() {
   return apiRequest('/api/auth/me');
 }
 
 export async function getCart() {
   return apiRequest('/api/cart');
+}
+
+export async function addToCart(productId, quantity = 1) {
+  return apiRequest('/api/cart', {
+    method: 'POST',
+    body: JSON.stringify({ productId, quantity }),
+  });
 }
 
 export async function addFavoriteStore(storeId) {
@@ -76,4 +100,20 @@ export async function removeFavoriteStore(storeId) {
   return apiRequest(`/api/favorites/stores/${encodeURIComponent(storeId)}`, {
     method: 'DELETE',
   });
+}
+
+export async function addFavoriteItem(itemType, itemId) {
+  return apiRequest('/api/favorites/items', {
+    method: 'POST',
+    body: JSON.stringify({ itemType, itemId }),
+  });
+}
+
+export async function removeFavoriteItem(itemType, itemId) {
+  return apiRequest(
+    `/api/favorites/items/${encodeURIComponent(itemType)}/${encodeURIComponent(itemId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }

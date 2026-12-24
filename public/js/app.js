@@ -7,6 +7,7 @@ import {
   addFavoriteStore,
   removeFavoriteStore,
 } from './api.js';
+import { renderStorePage } from './store.js';
 
 const appEl = document.getElementById('app');
 const navAccountEl = document.getElementById('nav-account');
@@ -455,13 +456,28 @@ async function renderCurrentRoute() {
       await renderCategory(route.slug, token);
       break;
     case 'store':
-      renderPlaceholder({
-        navKey: 'home',
-        title: formatSlugLabel(route.slug),
-        subtitle: 'Catalog magazin',
-        message: 'Lista de produse reduse, oferte si filtre va fi adaugata in pasul urmator.',
-        backHref: '#/',
-        backLabel: 'Inapoi la categorii',
+      updateActiveNav('home');
+      await renderStorePage(route.slug, {
+        appEl,
+        state,
+        isCurrent: () => token === renderToken,
+        escapeHtml,
+        showToast,
+        updateHeaderUI,
+        handleUnauthorized: () => {
+          state.user = null;
+          state.cartCount = 0;
+          updateHeaderUI();
+          showToast('Sesiunea a expirat. Conecteaza-te din nou.', {
+            linkHref: '#/cont',
+            linkText: 'Mergi la Cont',
+          });
+        },
+        getStoreMonogram,
+        formatItemsCount,
+        formatSlugLabel,
+        renderErrorBox,
+        renderStarIcon,
       });
       break;
     case 'favorites':
