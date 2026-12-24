@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const express = require('express');
 const { initDb, resolveDbPath } = require('./db');
+const catalogRouter = require('./routes/catalog');
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -12,6 +13,22 @@ app.use(express.json());
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
+});
+
+app.use('/api', catalogRouter);
+
+// 404 pentru rute /api/* inexistente
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Ruta API nu a fost gasita.' });
+});
+
+// Middleware simplu de tratare a erorilor
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Corpul cererii JSON este invalid.' });
+  }
+  console.error('Eroare neasteptata la server:', err);
+  res.status(500).json({ error: 'A aparut o eroare interna la server.' });
 });
 
 if (require.main === module) {
