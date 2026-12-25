@@ -33,6 +33,64 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
+function safeAvatarDataUrl(value) {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  const trimmed = value.trim();
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+function getUserFirstName(user) {
+  if (!user) return '';
+  const first = String(user.first_name || '').trim();
+  if (first) {
+    return first.split(/\s+/)[0];
+  }
+  const username = String(user.username || '').trim();
+  if (username && !username.includes('@')) {
+    return username.split(/\s+/)[0];
+  }
+  return '';
+}
+
+function getUserFullName(user) {
+  if (!user) return '';
+  const first = String(user.first_name || '').trim();
+  const last = String(user.last_name || '').trim();
+  if (first || last) {
+    return [first, last].filter(Boolean).join(' ');
+  }
+  const username = String(user.username || '').trim();
+  if (username && !username.includes('@')) {
+    return username;
+  }
+  return '';
+}
+
+function attachSmartImageFallbacks(container) {
+  const images = container.querySelectorAll('img[data-try-srcs]');
+  for (const img of images) {
+    img.addEventListener('error', () => {
+      const remaining = (img.dataset.trySrcs || '').split(',').filter(Boolean);
+      if (remaining.length > 0) {
+        const nextSrc = remaining.shift();
+        img.dataset.trySrcs = remaining.join(',');
+        img.src = nextSrc;
+        return;
+      }
+      img.hidden = true;
+      const fallback = img.parentElement?.querySelector('[data-img-fallback]');
+      if (fallback) {
+        fallback.hidden = false;
+      }
+    });
+  }
+}
+
 function showToast(message, { linkHref = '', linkText = '', type = 'info', duration = 3500 } = {}) {
   const toast = document.createElement('div');
   toast.className = `toast${type === 'error' ? ' toast-error' : ''}`;
@@ -57,9 +115,37 @@ function showToast(message, { linkHref = '', linkText = '', type = 'info', durat
 }
 
 function updateHeaderUI() {
-  if (state.user && state.user.username) {
-    navAccountEl.textContent = state.user.username;
-    navAccountEl.title = `Cont: ${state.user.username}`;
+  navAccountEl.innerHTML = '';
+
+  if (state.user) {
+    const firstName = getUserFirstName(state.user);
+    const displayLabel = firstName || 'Cont';
+    const avatarUrl = safeAvatarDataUrl(state.user.avatar_data);
+
+    const avatarWrap = document.createElement('span');
+    avatarWrap.className = 'nav-account-avatar';
+    avatarWrap.setAttribute('aria-hidden', 'true');
+
+    if (avatarUrl) {
+      const img = document.createElement('img');
+      img.src = avatarUrl;
+      img.alt = '';
+      img.className = 'nav-account-avatar-img';
+      avatarWrap.appendChild(img);
+    } else {
+      const initial = document.createElement('span');
+      initial.className = 'nav-account-initial';
+      initial.textContent = (firstName || state.user.email || 'C').slice(0, 1).toUpperCase();
+      avatarWrap.appendChild(initial);
+    }
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'nav-account-label';
+    labelSpan.textContent = displayLabel;
+
+    navAccountEl.appendChild(avatarWrap);
+    navAccountEl.appendChild(labelSpan);
+    navAccountEl.title = firstName ? `Cont: ${getUserFullName(state.user)}` : 'Completeaza profilul';
   } else {
     navAccountEl.textContent = 'Cont';
     navAccountEl.title = 'Cont si autentificare';
@@ -90,30 +176,30 @@ function updateActiveNav(routeKey) {
 function getCategoryIcon(slug) {
   const key = String(slug || '').toLowerCase();
   if (key.includes('haine')) {
-    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    return `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path>
     </svg>`;
   }
   if (key.includes('tehnologie') || key.includes('tech')) {
-    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    return `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
       <line x1="8" y1="21" x2="16" y2="21"></line>
       <line x1="12" y1="17" x2="12" y2="21"></line>
     </svg>`;
   }
   if (key.includes('cosmetic') || key.includes('ingrijire')) {
-    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    return `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"></path>
     </svg>`;
   }
   if (key.includes('mancare') || key.includes('food')) {
-    return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    return `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"></path>
       <path d="M7 2v20"></path>
       <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"></path>
     </svg>`;
   }
-  return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  return `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
     <line x1="7" y1="7" x2="7.01" y2="7"></line>
   </svg>`;
@@ -183,8 +269,8 @@ function parseRoute() {
   return { name: 'notfound' };
 }
 
-function renderLoadingSkeleton(count = 4, gridClass = 'categories-grid') {
-  const items = Array.from({ length: count }, () => '<div class="skeleton-card"></div>').join('');
+function renderLoadingSkeleton(count = 4, gridClass = 'categories-grid', cardClass = 'skeleton-card') {
+  const items = Array.from({ length: count }, () => `<div class="${escapeHtml(cardClass)}"></div>`).join('');
   return `<div class="${escapeHtml(gridClass)}" aria-busy="true" aria-label="Se incarca">${items}</div>`;
 }
 
@@ -216,7 +302,7 @@ async function renderHome(token) {
       <h1 class="page-title">Alege o categorie</h1>
       <p class="page-subtitle">Vezi rapid reducerile si ofertele active din magazinele preferate de mall.</p>
     </section>
-    <div id="home-content">${renderLoadingSkeleton(4, 'categories-grid')}</div>
+    <div id="home-content">${renderLoadingSkeleton(4, 'categories-grid', 'skeleton-category-card')}</div>
   `;
 
   const contentEl = document.getElementById('home-content');
@@ -242,25 +328,40 @@ async function renderHome(token) {
     contentEl.innerHTML = `
       <div class="categories-grid">
         ${categories
-          .map(
-            (cat) => `
-              <a href="#/categorie/${encodeURIComponent(cat.slug)}" class="card card-interactive category-card">
-                <div class="category-icon-wrap">
-                  ${getCategoryIcon(cat.slug)}
+          .map((cat) => {
+            const safeSlug = encodeURIComponent(cat.slug);
+            return `
+              <a href="#/categorie/${safeSlug}" class="card card-interactive category-card">
+                <div class="category-media">
+                  <img
+                    src="/images/categories/${safeSlug}.jpg"
+                    data-try-srcs="/images/categories/${safeSlug}.png,/images/categories/${safeSlug}.webp"
+                    alt="${escapeHtml(cat.name)}"
+                    class="category-photo"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <div class="category-photo-fallback" data-img-fallback hidden aria-hidden="true">
+                    ${getCategoryIcon(cat.slug)}
+                  </div>
                 </div>
-                <div class="category-body">
-                  <h2 class="category-title">${escapeHtml(cat.name)}</h2>
-                  <p class="category-meta">${escapeHtml(formatStoreCount(cat.store_count))}</p>
+                <div class="category-card-footer">
+                  <div class="category-body">
+                    <h2 class="category-title">${escapeHtml(cat.name)}</h2>
+                    <p class="category-meta">${escapeHtml(formatStoreCount(cat.store_count))}</p>
+                  </div>
+                  <svg class="category-arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
                 </div>
-                <svg class="category-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
               </a>
-            `,
-          )
+            `;
+          })
           .join('')}
       </div>
     `;
+
+    attachSmartImageFallbacks(contentEl);
   } catch (err) {
     if (token !== renderToken) return;
     contentEl.innerHTML = renderErrorBox({
@@ -288,34 +389,47 @@ function renderStoresMarkup(stores) {
         .map((store) => {
           const isFav = Boolean(store.is_favorite);
           const countText = formatItemsCount(store.items_count, store.category_type);
+          const safeSlug = encodeURIComponent(store.slug);
           const favLabel = isFav
             ? `Scoate ${store.name} din favorite`
             : `Adauga ${store.name} la favorite`;
 
           return `
             <article class="card card-interactive store-card${isFav ? ' is-favorite' : ''}">
-              <a href="#/magazin/${encodeURIComponent(store.slug)}" class="store-card-link">
-                <div class="store-monogram" aria-hidden="true">${escapeHtml(getStoreMonogram(store.name))}</div>
-                <div class="store-info">
+              <a href="#/magazin/${safeSlug}" class="store-logo-area" aria-label="Deschide ${escapeHtml(store.name)}">
+                <img
+                  src="/images/logos/${safeSlug}.png"
+                  data-try-srcs="/images/logos/${safeSlug}.svg,/images/logos/${safeSlug}.webp,/images/logos/${safeSlug}.jpg"
+                  alt="Logo ${escapeHtml(store.name)}"
+                  class="store-logo-img"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <div class="store-logo-fallback" data-img-fallback hidden aria-hidden="true">
+                  ${escapeHtml(getStoreMonogram(store.name))}
+                </div>
+              </a>
+              <div class="store-card-body">
+                <a href="#/magazin/${safeSlug}" class="store-card-info-link">
                   <div class="store-name-row">
                     <h2 class="store-name">${escapeHtml(store.name)}</h2>
                     ${isFav ? '<span class="badge badge-warning">Favorit</span>' : ''}
                   </div>
                   <p class="store-meta">${escapeHtml(countText)}</p>
-                </div>
-              </a>
-              <button
-                type="button"
-                class="fav-btn${isFav ? ' is-active' : ''}"
-                data-store-id="${escapeHtml(store.id)}"
-                data-is-favorite="${isFav ? 'true' : 'false'}"
-                data-store-name="${escapeHtml(store.name)}"
-                aria-label="${escapeHtml(favLabel)}"
-                aria-pressed="${isFav ? 'true' : 'false'}"
-                title="${escapeHtml(favLabel)}"
-              >
-                ${renderStarIcon(isFav)}
-              </button>
+                </a>
+                <button
+                  type="button"
+                  class="fav-btn${isFav ? ' is-active' : ''}"
+                  data-store-id="${escapeHtml(store.id)}"
+                  data-is-favorite="${isFav ? 'true' : 'false'}"
+                  data-store-name="${escapeHtml(store.name)}"
+                  aria-label="${escapeHtml(favLabel)}"
+                  aria-pressed="${isFav ? 'true' : 'false'}"
+                  title="${escapeHtml(favLabel)}"
+                >
+                  ${renderStarIcon(isFav)}
+                </button>
+              </div>
             </article>
           `;
         })
@@ -332,11 +446,11 @@ async function renderCategory(slug, token) {
 
   appEl.innerHTML = `
     <section class="page-header">
-      <a href="#/" class="back-link">&larr; Categorii</a>
+      <a href="#/" class="back-link">Categorii</a>
       <h1 class="page-title" id="category-title">${escapeHtml(initialTitle)}</h1>
       <p class="page-subtitle" id="category-subtitle">Se incarca lista de magazine...</p>
     </section>
-    <div id="category-content">${renderLoadingSkeleton(6, 'stores-grid')}</div>
+    <div id="category-content">${renderLoadingSkeleton(6, 'stores-grid', 'skeleton-store-card')}</div>
   `;
 
   const titleEl = document.getElementById('category-title');
@@ -354,6 +468,7 @@ async function renderCategory(slug, token) {
     document.title = `${categoryName} — MiniMall Reduceri`;
 
     contentEl.innerHTML = renderStoresMarkup(stores);
+    attachSmartImageFallbacks(contentEl);
     bindFavoriteButtons(contentEl, slug, token);
   } catch (err) {
     if (token !== renderToken) return;
@@ -434,7 +549,7 @@ function renderPlaceholder({ navKey, title, subtitle, message, backHref = '#/', 
 
   appEl.innerHTML = `
     <section class="page-header">
-      <a href="${escapeHtml(backHref)}" class="back-link">&larr; ${escapeHtml(backLabel)}</a>
+      <a href="${escapeHtml(backHref)}" class="back-link">${escapeHtml(backLabel)}</a>
       <h1 class="page-title">${escapeHtml(title)}</h1>
       ${subtitle ? `<p class="page-subtitle">${escapeHtml(subtitle)}</p>` : ''}
     </section>
@@ -472,6 +587,10 @@ async function renderCurrentRoute() {
       });
     },
     getStoreMonogram,
+    getUserFirstName,
+    getUserFullName,
+    safeAvatarDataUrl,
+    attachSmartImageFallbacks,
     formatItemsCount,
     formatSlugLabel,
     renderErrorBox,

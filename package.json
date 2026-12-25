@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "seed": "node src/seed.js",
-    "test": "node -e \"console.log('Test placeholder: va fi implementat la tichetul #9.')\""
+    "test": "node -e \"console.log('Test placeholder: va fi implementat la tichetul #9.')\"",
+    "sync": "node src/sync.js"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

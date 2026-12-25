@@ -1,0 +1,142 @@
+[
+  {
+    "title": "Chicken Burger",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 8.00 lei).",
+    "offer_type": "promo",
+    "price": 5,
+    "discount_percent": 38,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#chicken-burger",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Hamburger",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 7.50 lei).",
+    "offer_type": "promo",
+    "price": 5,
+    "discount_percent": 33,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#hamburger",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Shake cu ciocolata",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 9.90 lei).",
+    "offer_type": "promo",
+    "price": 5,
+    "discount_percent": 49,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#shake-ciocolata",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Wrappy classic",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 7.90 lei).",
+    "offer_type": "promo",
+    "price": 5,
+    "discount_percent": 37,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#wrappy-classic",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "4 buc. Nuggets pui",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 12.90 lei).",
+    "offer_type": "promo",
+    "price": 5,
+    "discount_percent": 61,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#4-nuggets",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Pret special! Whopper Burger",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 21.90 RON).",
+    "offer_type": "promo",
+    "price": 15,
+    "discount_percent": 32,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#whopper-burger",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Pret special! Crispy Chicken Burger",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 18.90 RON).",
+    "offer_type": "promo",
+    "price": 15,
+    "discount_percent": 21,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#crispy-chicken-burger",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Oferta Speciala! 9 Nuggets + sauce",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 24.90 lei).",
+    "offer_type": "combo",
+    "price": 15,
+    "discount_percent": 40,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#9-nuggets-sauce",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Pret special! Big King Meniu",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 32.90 lei).",
+    "offer_type": "combo",
+    "price": 25,
+    "discount_percent": 24,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#big-king-meniu",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Oferta Speciala! 6 Onion Rings + 6 Chili Cheese",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 21.00 lei).",
+    "offer_type": "combo",
+    "price": 16.9,
+    "discount_percent": 20,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#onion-rings-chili-cheese",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Pret special! 20 Churros",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 17.90 lei).",
+    "offer_type": "promo",
+    "price": 12.9,
+    "discount_percent": 28,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#20-churros",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Pret special! Cappuccino 0.4L",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 10.50 lei).",
+    "offer_type": "promo",
+    "price": 6.5,
+    "discount_percent": 38,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#cappuccino-04l",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Pret special! Plant-Based Whopper",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 23.50 lei).",
+    "offer_type": "promo",
+    "price": 16.9,
+    "discount_percent": 28,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#plant-based-whopper",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  },
+  {
+    "title": "Oferta Speciala! Meniu Mare",
+    "description": "Oferta APP DEAL in aplicatia si restaurantele Burger King (pret vechi 52.90 lei).",
+    "offer_type": "combo",
+    "price": 42.9,
+    "discount_percent": 19,
+    "expires_at": null,
+    "offer_url": "https://www.burgerking.ro/ro/rewards/offers#meniu-mare",
+    "image_url": "https://www.burgerking.ro/ro/rewards/offers"
+  }
+]

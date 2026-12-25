@@ -1,6 +1,7 @@
 import {
   ApiError,
   register,
+  updateProfile,
   login,
   logout,
   getCart,
@@ -117,7 +118,7 @@ function attachImageFallbacks(container) {
 function renderAuthRequiredState(title, subtitle, message, escapeHtml) {
   return `
     <section class="page-header">
-      <a href="#/" class="back-link">&larr; Categorii</a>
+      <a href="#/" class="back-link">Categorii</a>
       <h1 class="page-title">${escapeHtml(title)}</h1>
       ${subtitle ? `<p class="page-subtitle">${escapeHtml(subtitle)}</p>` : ''}
     </section>
@@ -133,8 +134,56 @@ function validateEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+function resizeImageToDataUrl(file, size = 180) {
+  return new Promise((resolve, reject) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!file || !allowed.includes(file.type)) {
+      reject(new Error('Alege o imagine JPG, PNG sau WebP.'));
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error('Imaginea este prea mare (maxim 8 MB).'));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        URL.revokeObjectURL(objectUrl);
+        resolve(dataUrl);
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Nu am putut procesa imaginea.'));
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Fisierul ales nu este o imagine valida.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function renderAvatarHtml(avatarData, fallbackInitial, extraClass, escapeHtml, safeAvatarDataUrl) {
+  const safeUrl = safeAvatarDataUrl(avatarData);
+  if (safeUrl) {
+    return `<div class="profile-avatar ${escapeHtml(extraClass)}"><img src="${escapeHtml(safeUrl)}" alt="Poza de profil" class="profile-avatar-img" /></div>`;
+  }
+  return `<div class="profile-avatar ${escapeHtml(extraClass)}" aria-hidden="true">${escapeHtml(fallbackInitial)}</div>`;
+}
+
 /* =========================================================
-   #/cont — Account / Login / Register
+   #/cont — Account / Login / Register / Profile Edit
    ========================================================= */
 
 export async function renderAccountPage(ctx) {
@@ -146,42 +195,98 @@ export async function renderAccountPage(ctx) {
     showToast,
     updateHeaderUI,
     handleUnauthorized,
-    getStoreMonogram,
+    getUserFirstName,
+    getUserFullName,
+    safeAvatarDataUrl,
   } = ctx;
 
-  document.title = state.user ? `Cont: ${state.user.username} — MiniMall Reduceri` : 'Cont — MiniMall Reduceri';
-
   if (state.user) {
+    const first = getUserFirstName(state.user);
+    document.title = first ? `Cont: ${first} — MiniMall Reduceri` : 'Cont — MiniMall Reduceri';
     renderLoggedInProfile();
     return;
   }
 
+  document.title = 'Cont — MiniMall Reduceri';
   let activeTab = 'login';
   renderAuthForms();
 
-  function renderLoggedInProfile() {
+  function bindAvatarPicker({ inputId, previewId, removeBtnId, onChange, getInitial }) {
+    const inputEl = document.getElementById(inputId);
+    const previewEl = document.getElementById(previewId);
+    const removeBtn = document.getElementById(removeBtnId);
+
+    function drawPreview(dataUrl) {
+      if (!previewEl) return;
+      previewEl.innerHTML = '';
+      const safeUrl = safeAvatarDataUrl(dataUrl);
+      if (safeUrl) {
+        const img = document.createElement('img');
+        img.src = safeUrl;
+        img.alt = 'Previzualizare poza de profil';
+        img.className = 'profile-avatar-img';
+        previewEl.appendChild(img);
+        if (removeBtn) removeBtn.hidden = false;
+      } else {
+        previewEl.textContent = getInitial();
+        if (removeBtn) removeBtn.hidden = true;
+      }
+    }
+
+    inputEl?.addEventListener('change', async () => {
+      const file = inputEl.files?.[0];
+      if (!file) return;
+      try {
+        const resized = await resizeImageToDataUrl(file, 180);
+        drawPreview(resized);
+        onChange(resized);
+      } catch (err) {
+        showToast(err?.message || 'Nu am putut incarca poza.', { type: 'error' });
+        inputEl.value = '';
+      }
+    });
+
+    removeBtn?.addEventListener('click', () => {
+      if (inputEl) inputEl.value = '';
+      drawPreview(null);
+      onChange(null);
+    });
+  }
+
+  function renderLoggedInProfile(forceOpenEdit = false) {
     const user = state.user;
+    const firstName = String(user.first_name || '').trim();
+    const lastName = String(user.last_name || '').trim();
+    const fullName = getUserFullName(user) || 'Completeaza-ti numele';
     const createdAtText = formatDateRo(user.created_at) || '—';
-    const initials = getStoreMonogram(user.username || user.email || 'U');
+    const initial = (firstName || user.email || 'U').slice(0, 1).toUpperCase();
+    const needsProfileSetup = !firstName || !lastName;
+    const isEditing = forceOpenEdit || needsProfileSetup;
+    let pendingAvatarData = undefined; // undefined = neatinsa, null = stearsa, string = poza noua
 
     appEl.innerHTML = `
       <section class="page-header">
-        <a href="#/" class="back-link">&larr; Categorii</a>
+        <a href="#/" class="back-link">Categorii</a>
         <h1 class="page-title">Contul meu</h1>
-        <p class="page-subtitle">Gestioneaza profilul si accesul rapid la favorite si cos.</p>
+        <p class="page-subtitle">Gestioneaza profilul, poza de profil si accesul rapid la favorite si cos.</p>
       </section>
       <div class="card profile-card">
         <div class="profile-header">
-          <div class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</div>
+          ${renderAvatarHtml(user.avatar_data, initial, '', escapeHtml, safeAvatarDataUrl)}
           <div class="profile-identity">
-            <h2 class="profile-username">${escapeHtml(user.username)}</h2>
+            <h2 class="profile-username">${escapeHtml(fullName)}</h2>
             <p class="profile-email">${escapeHtml(user.email)}</p>
           </div>
         </div>
+
         <dl class="profile-details">
           <div class="profile-detail-row">
-            <dt>Nume utilizator</dt>
-            <dd>${escapeHtml(user.username)}</dd>
+            <dt>Prenume</dt>
+            <dd>${escapeHtml(firstName || 'Necompletat')}</dd>
+          </div>
+          <div class="profile-detail-row">
+            <dt>Nume</dt>
+            <dd>${escapeHtml(lastName || 'Necompletat')}</dd>
           </div>
           <div class="profile-detail-row">
             <dt>Adresa email</dt>
@@ -192,13 +297,167 @@ export async function renderAccountPage(ctx) {
             <dd>${escapeHtml(createdAtText)}</dd>
           </div>
         </dl>
+
         <div class="profile-actions">
+          <button type="button" class="btn btn-primary" id="toggle-edit-profile-btn">
+            ${isEditing ? 'Ascunde editarea' : 'Editeaza profilul'}
+          </button>
           <a href="#/favorite" class="btn">Favorite</a>
           <a href="#/cos" class="btn">Cos (${escapeHtml(state.cartCount)})</a>
           <button type="button" class="btn btn-danger-outline" id="logout-btn">Delogare</button>
         </div>
+
+        <section id="profile-edit-section" class="profile-edit-section" ${isEditing ? '' : 'hidden'}>
+          <h3 class="profile-edit-title">${needsProfileSetup ? 'Completeaza-ti numele si poza' : 'Editeaza profilul'}</h3>
+          <div id="profile-error" class="form-alert form-alert-error" role="alert" hidden></div>
+          <form id="profile-form" class="auth-form" novalidate>
+            <div class="avatar-picker">
+              <div id="edit-avatar-preview" class="profile-avatar avatar-picker-preview">
+                ${
+                  safeAvatarDataUrl(user.avatar_data)
+                    ? `<img src="${escapeHtml(safeAvatarDataUrl(user.avatar_data))}" alt="Poza de profil" class="profile-avatar-img" />`
+                    : escapeHtml(initial)
+                }
+              </div>
+              <div class="avatar-picker-controls">
+                <label for="edit-avatar-input" class="btn btn-sm avatar-upload-label">Alege poza</label>
+                <input type="file" id="edit-avatar-input" accept="image/jpeg,image/png,image/webp" hidden />
+                <button
+                  type="button"
+                  id="edit-avatar-remove"
+                  class="btn btn-sm btn-danger-outline"
+                  ${safeAvatarDataUrl(user.avatar_data) ? '' : 'hidden'}
+                >
+                  Sterge poza
+                </button>
+                <p class="field-hint">JPG, PNG sau WebP (se redimensioneaza automat).</p>
+              </div>
+            </div>
+
+            <div class="form-row-2col">
+              <div class="form-field">
+                <label for="edit-first-name">Prenume</label>
+                <input
+                  type="text"
+                  id="edit-first-name"
+                  name="firstName"
+                  autocomplete="given-name"
+                  required
+                  minlength="2"
+                  maxlength="40"
+                  value="${escapeHtml(firstName)}"
+                  placeholder="..."
+                />
+              </div>
+              <div class="form-field">
+                <label for="edit-last-name">Nume</label>
+                <input
+                  type="text"
+                  id="edit-last-name"
+                  name="lastName"
+                  autocomplete="family-name"
+                  required
+                  minlength="2"
+                  maxlength="40"
+                  value="${escapeHtml(lastName)}"
+                  placeholder="..."
+                />
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="save-profile-btn">Salveaza modificarile</button>
+          </form>
+        </section>
       </div>
     `;
+
+    const editSection = document.getElementById('profile-edit-section');
+    const toggleBtn = document.getElementById('toggle-edit-profile-btn');
+    toggleBtn?.addEventListener('click', () => {
+      if (!editSection) return;
+      const nextHidden = !editSection.hidden;
+      editSection.hidden = nextHidden;
+      toggleBtn.textContent = nextHidden ? 'Editeaza profilul' : 'Ascunde editarea';
+    });
+
+    bindAvatarPicker({
+      inputId: 'edit-avatar-input',
+      previewId: 'edit-avatar-preview',
+      removeBtnId: 'edit-avatar-remove',
+      getInitial: () =>
+        (String(document.getElementById('edit-first-name')?.value || user.email || 'U')
+          .trim()
+          .slice(0, 1)
+          .toUpperCase() || 'U'),
+      onChange: (val) => {
+        pendingAvatarData = val;
+      },
+    });
+
+    const profileForm = document.getElementById('profile-form');
+    const profileErrorEl = document.getElementById('profile-error');
+    const saveBtn = document.getElementById('save-profile-btn');
+
+    profileForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (profileErrorEl) {
+        profileErrorEl.textContent = '';
+        profileErrorEl.hidden = true;
+      }
+
+      const nextFirst = String(document.getElementById('edit-first-name')?.value || '').trim();
+      const nextLast = String(document.getElementById('edit-last-name')?.value || '').trim();
+
+      if (nextFirst.length < 2) {
+        if (profileErrorEl) {
+          profileErrorEl.textContent = 'Prenumele trebuie sa aiba cel putin 2 caractere.';
+          profileErrorEl.hidden = false;
+        }
+        return;
+      }
+      if (nextLast.length < 2) {
+        if (profileErrorEl) {
+          profileErrorEl.textContent = 'Numele trebuie sa aiba cel putin 2 caractere.';
+          profileErrorEl.hidden = false;
+        }
+        return;
+      }
+
+      const payload = { firstName: nextFirst, lastName: nextLast };
+      if (pendingAvatarData !== undefined) {
+        payload.avatarData = pendingAvatarData;
+      }
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Se salveaza...';
+      }
+
+      try {
+        const data = await updateProfile(payload);
+        if (!isCurrent()) return;
+        state.user = data.user;
+        updateHeaderUI();
+        showToast('Profilul a fost actualizat.');
+        renderLoggedInProfile(false);
+      } catch (err) {
+        if (!isCurrent()) return;
+        if (err instanceof ApiError && err.status === 401) {
+          handleUnauthorized();
+          activeTab = 'login';
+          renderAuthForms();
+          return;
+        }
+        if (profileErrorEl) {
+          profileErrorEl.textContent = err?.message || 'Nu am putut salva profilul.';
+          profileErrorEl.hidden = false;
+        }
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Salveaza modificarile';
+        }
+      }
+    });
 
     const logoutBtn = document.getElementById('logout-btn');
     logoutBtn?.addEventListener('click', async () => {
@@ -232,14 +491,16 @@ export async function renderAccountPage(ctx) {
 
   function renderAuthForms() {
     const isLogin = activeTab === 'login';
+    let registerAvatarData = null;
+
     appEl.innerHTML = `
       <section class="page-header auth-page-header">
-        <a href="#/" class="back-link">&larr; Categorii</a>
+        <a href="#/" class="back-link">Categorii</a>
         <h1 class="page-title">${isLogin ? 'Autentificare' : 'Creeaza cont'}</h1>
         <p class="page-subtitle">${
           isLogin
             ? 'Intra in cont pentru a salva favorite si produse in cos.'
-            : 'Creeaza un cont gratuit pentru a-ti salva reducerile preferate.'
+            : 'Creeaza un cont cu prenumele, numele si optional o poza de profil.'
         }</p>
       </section>
       <div class="card auth-card">
@@ -299,18 +560,42 @@ export async function renderAccountPage(ctx) {
             `
             : `
               <form id="register-form" class="auth-form" novalidate>
-                <div class="form-field">
-                  <label for="register-username">Nume utilizator</label>
-                  <input
-                    type="text"
-                    id="register-username"
-                    name="username"
-                    autocomplete="username"
-                    required
-                    minlength="2"
-                    maxlength="40"
-                    placeholder="Ex: andrei_popescu"
-                  />
+                <div class="avatar-picker">
+                  <div id="register-avatar-preview" class="profile-avatar avatar-picker-preview" aria-hidden="true">?</div>
+                  <div class="avatar-picker-controls">
+                    <label for="register-avatar-input" class="btn btn-sm avatar-upload-label">Poza de profil (optional)</label>
+                    <input type="file" id="register-avatar-input" accept="image/jpeg,image/png,image/webp" hidden />
+                    <button type="button" id="register-avatar-remove" class="btn btn-sm btn-danger-outline" hidden>Sterge</button>
+                    <p class="field-hint">JPG, PNG sau WebP.</p>
+                  </div>
+                </div>
+                <div class="form-row-2col">
+                  <div class="form-field">
+                    <label for="register-first-name">Prenume</label>
+                    <input
+                      type="text"
+                      id="register-first-name"
+                      name="firstName"
+                      autocomplete="given-name"
+                      required
+                      minlength="2"
+                      maxlength="40"
+                      placeholder="..."
+                    />
+                  </div>
+                  <div class="form-field">
+                    <label for="register-last-name">Nume</label>
+                    <input
+                      type="text"
+                      id="register-last-name"
+                      name="lastName"
+                      autocomplete="family-name"
+                      required
+                      minlength="2"
+                      maxlength="40"
+                      placeholder="..."
+                    />
+                  </div>
                 </div>
                 <div class="form-field">
                   <label for="register-email">Email</label>
@@ -358,6 +643,22 @@ export async function renderAccountPage(ctx) {
       }
     });
 
+    if (!isLogin) {
+      bindAvatarPicker({
+        inputId: 'register-avatar-input',
+        previewId: 'register-avatar-preview',
+        removeBtnId: 'register-avatar-remove',
+        getInitial: () =>
+          (String(document.getElementById('register-first-name')?.value || '?')
+            .trim()
+            .slice(0, 1)
+            .toUpperCase() || '?'),
+        onChange: (val) => {
+          registerAvatarData = val;
+        },
+      });
+    }
+
     const errorEl = document.getElementById('auth-error');
     const submitBtn = document.getElementById('auth-submit-btn');
 
@@ -383,6 +684,12 @@ export async function renderAccountPage(ctx) {
       }
       updateHeaderUI();
       showToast(toastMessage);
+
+      // Daca un cont vechi nu are inca prenume/nume, duce direct in #/cont sa le completeze
+      if (!String(user?.first_name || '').trim() || !String(user?.last_name || '').trim()) {
+        renderLoggedInProfile(true);
+        return;
+      }
 
       const target =
         state.previousHash && state.previousHash !== '#/cont' ? state.previousHash : '#/';
@@ -415,7 +722,11 @@ export async function renderAccountPage(ctx) {
         try {
           const data = await login(email, password);
           if (!isCurrent()) return;
-          await completeAuth(data.user, `Bine ai revenit, ${data.user.username}!`);
+          const greetingName = getUserFirstName(data.user);
+          await completeAuth(
+            data.user,
+            greetingName ? `Bine ai revenit, ${greetingName}!` : 'Autentificare reusita!',
+          );
         } catch (err) {
           if (!isCurrent()) return;
           if (err instanceof ApiError && err.status === 401) {
@@ -437,12 +748,17 @@ export async function renderAccountPage(ctx) {
         event.preventDefault();
         clearFormError();
 
-        const username = String(document.getElementById('register-username')?.value || '').trim();
+        const firstName = String(document.getElementById('register-first-name')?.value || '').trim();
+        const lastName = String(document.getElementById('register-last-name')?.value || '').trim();
         const email = String(document.getElementById('register-email')?.value || '').trim();
         const password = String(document.getElementById('register-password')?.value || '');
 
-        if (username.length < 2) {
-          showFormError('Numele de utilizator trebuie sa aiba cel putin 2 caractere.');
+        if (firstName.length < 2) {
+          showFormError('Prenumele trebuie sa aiba cel putin 2 caractere.');
+          return;
+        }
+        if (lastName.length < 2) {
+          showFormError('Numele trebuie sa aiba cel putin 2 caractere.');
           return;
         }
         if (!email || !validateEmail(email)) {
@@ -460,9 +776,16 @@ export async function renderAccountPage(ctx) {
         }
 
         try {
-          const data = await register(email, username, password);
+          const payload = { firstName, lastName, email, password };
+          if (registerAvatarData) {
+            payload.avatarData = registerAvatarData;
+          }
+          const data = await register(payload);
           if (!isCurrent()) return;
-          await completeAuth(data.user, `Cont creat cu succes! Bine ai venit, ${data.user.username}.`);
+          await completeAuth(
+            data.user,
+            `Cont creat cu succes! Bine ai venit, ${getUserFirstName(data.user) || firstName}.`,
+          );
         } catch (err) {
           if (!isCurrent()) return;
           if (err instanceof ApiError && err.status === 409) {
@@ -494,6 +817,7 @@ export async function renderFavoritesPage(ctx) {
     updateHeaderUI,
     handleUnauthorized,
     getStoreMonogram,
+    attachSmartImageFallbacks,
     formatItemsCount,
     renderErrorBox,
     renderStarIcon,
@@ -513,15 +837,15 @@ export async function renderFavoritesPage(ctx) {
 
   appEl.innerHTML = `
     <section class="page-header">
-      <a href="#/" class="back-link">&larr; Categorii</a>
+      <a href="#/" class="back-link">Categorii</a>
       <h1 class="page-title">Favorite</h1>
       <p class="page-subtitle" id="favorites-subtitle">Se incarca lista ta de favorite...</p>
     </section>
     <div id="favorites-content">
       <div class="stores-grid" aria-busy="true" aria-label="Se incarca">
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
-        <div class="skeleton-card"></div>
+        <div class="skeleton-store-card"></div>
+        <div class="skeleton-store-card"></div>
+        <div class="skeleton-store-card"></div>
       </div>
     </div>
   `;
@@ -596,25 +920,38 @@ export async function renderFavoritesPage(ctx) {
               ${favStores
                 .map((store) => {
                   const countText = formatItemsCount(store.items_count, store.category_type);
+                  const safeSlug = encodeURIComponent(store.slug);
                   return `
                     <article class="card card-interactive store-card is-favorite">
-                      <a href="#/magazin/${encodeURIComponent(store.slug)}" class="store-card-link">
-                        <div class="store-monogram" aria-hidden="true">${escapeHtml(getStoreMonogram(store.name))}</div>
-                        <div class="store-info">
-                          <h3 class="store-name">${escapeHtml(store.name)}</h3>
-                          <p class="store-meta">${escapeHtml(countText)}</p>
+                      <a href="#/magazin/${safeSlug}" class="store-logo-area" aria-label="Deschide ${escapeHtml(store.name)}">
+                        <img
+                          src="/images/logos/${safeSlug}.png"
+                          data-try-srcs="/images/logos/${safeSlug}.svg,/images/logos/${safeSlug}.webp,/images/logos/${safeSlug}.jpg"
+                          alt="Logo ${escapeHtml(store.name)}"
+                          class="store-logo-img"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                        <div class="store-logo-fallback" data-img-fallback hidden aria-hidden="true">
+                          ${escapeHtml(getStoreMonogram(store.name))}
                         </div>
                       </a>
-                      <button
-                        type="button"
-                        class="fav-btn is-active remove-fav-store-btn"
-                        data-store-id="${escapeHtml(store.id)}"
-                        data-store-name="${escapeHtml(store.name)}"
-                        aria-label="Scoate ${escapeHtml(store.name)} din favorite"
-                        title="Scoate din favorite"
-                      >
-                        ${renderStarIcon(true)}
-                      </button>
+                      <div class="store-card-body">
+                        <a href="#/magazin/${safeSlug}" class="store-card-info-link">
+                          <h3 class="store-name">${escapeHtml(store.name)}</h3>
+                          <p class="store-meta">${escapeHtml(countText)}</p>
+                        </a>
+                        <button
+                          type="button"
+                          class="fav-btn is-active remove-fav-store-btn"
+                          data-store-id="${escapeHtml(store.id)}"
+                          data-store-name="${escapeHtml(store.name)}"
+                          aria-label="Scoate ${escapeHtml(store.name)} din favorite"
+                          title="Scoate din favorite"
+                        >
+                          ${renderStarIcon(true)}
+                        </button>
+                      </div>
                     </article>
                   `;
                 })
@@ -766,6 +1103,7 @@ export async function renderFavoritesPage(ctx) {
         : '';
 
     contentEl.innerHTML = `${storesSection}${productsSection}${foodSection}`;
+    attachSmartImageFallbacks(contentEl);
     attachImageFallbacks(contentEl);
     bindFavoriteEvents(contentEl);
   }
@@ -898,7 +1236,7 @@ export async function renderCartPage(ctx) {
 
   appEl.innerHTML = `
     <section class="page-header">
-      <a href="#/" class="back-link">&larr; Categorii</a>
+      <a href="#/" class="back-link">Categorii</a>
       <h1 class="page-title">Cos</h1>
       <p class="page-subtitle" id="cart-subtitle">Se incarca produsele din cos...</p>
     </section>

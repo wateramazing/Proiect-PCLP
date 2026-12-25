@@ -21,6 +21,9 @@ function initSchema(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL UNIQUE,
       username TEXT NOT NULL,
+      first_name TEXT,
+      last_name TEXT,
+      avatar_data TEXT,
       password_hash TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -132,12 +135,28 @@ function initSchema(db) {
   `);
 }
 
+function migrateSchema(db) {
+  const columns = db.prepare('PRAGMA table_info(users)').all();
+  const names = new Set(columns.map((c) => c.name));
+
+  if (!names.has('first_name')) {
+    db.exec('ALTER TABLE users ADD COLUMN first_name TEXT;');
+  }
+  if (!names.has('last_name')) {
+    db.exec('ALTER TABLE users ADD COLUMN last_name TEXT;');
+  }
+  if (!names.has('avatar_data')) {
+    db.exec('ALTER TABLE users ADD COLUMN avatar_data TEXT;');
+  }
+}
+
 function initDb(customPath) {
   const dbPath = resolveDbPath(customPath);
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
   const db = new DatabaseSync(dbPath);
   initSchema(db);
+  migrateSchema(db);
   dbInstance = db;
   return db;
 }

@@ -168,7 +168,7 @@ function renderStoreHeader(store, category, total, ctx) {
 
   return `
     <section class="page-header store-page-header">
-      <a href="${escapeHtml(backHref)}" class="back-link">&larr; ${escapeHtml(categoryName)}</a>
+      <a href="${escapeHtml(backHref)}" class="back-link">${escapeHtml(categoryName)}</a>
       <div class="store-header-main">
         <div class="store-header-identity">
           <div class="store-monogram store-monogram-lg" aria-hidden="true">${escapeHtml(getStoreMonogram(store.name))}</div>
@@ -547,7 +547,7 @@ export async function renderStorePage(slug, ctx) {
 
   appEl.innerHTML = `
     <section class="page-header">
-      <a href="#/" class="back-link">&larr; Categorii</a>
+      <a href="#/" class="back-link">Categorii</a>
       <h1 class="page-title">${escapeHtml(initialName)}</h1>
       <p class="page-subtitle">Se incarca produsele si ofertele...</p>
     </section>
@@ -864,7 +864,7 @@ export async function renderStorePage(slug, ctx) {
       document.title = 'Magazin inexistent — MiniMall Reduceri';
       appEl.innerHTML = `
         <section class="page-header">
-          <a href="#/" class="back-link">&larr; Categorii</a>
+          <a href="#/" class="back-link">Categorii</a>
           <h1 class="page-title">Magazin inexistent</h1>
         </section>
         ${renderErrorBox({
@@ -880,7 +880,7 @@ export async function renderStorePage(slug, ctx) {
 
     appEl.innerHTML = `
       <section class="page-header">
-        <a href="#/" class="back-link">&larr; Categorii</a>
+        <a href="#/" class="back-link">Categorii</a>
         <h1 class="page-title">${escapeHtml(initialName)}</h1>
       </section>
       ${renderErrorBox({

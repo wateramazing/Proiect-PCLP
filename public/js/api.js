@@ -78,10 +78,17 @@ export async function getMe() {
   return apiRequest('/api/auth/me');
 }
 
-export async function register(email, username, password) {
+export async function register(payload) {
   return apiRequest('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email, username, password }),
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateProfile(payload) {
+  return apiRequest('/api/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
   });
 }
 

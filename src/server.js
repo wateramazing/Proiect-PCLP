@@ -14,7 +14,7 @@ const PORT = Number(process.env.PORT) || 3000;
 initDb();
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
@@ -37,6 +37,11 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Corpul cererii JSON este invalid.' });
+  }
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({
+      error: 'Datele trimise sunt prea mari. Incearca o imagine mai mica.',
+    });
   }
   console.error('Eroare neasteptata la server:', err);
   res.status(500).json({ error: 'A aparut o eroare interna la server.' });

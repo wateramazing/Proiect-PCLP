@@ -1615,3 +1615,374 @@ textarea {
     top: calc(var(--header-height) + 20px);
   }
 }
+
+/* =========================================================
+   Upgrade vizual: Poze categorii, Logouri magazine, Profil
+   ========================================================= */
+
+.category-photo-fallback[hidden],
+.store-logo-fallback[hidden],
+.profile-edit-section[hidden],
+.avatar-picker-controls button[hidden] {
+  display: none !important;
+}
+
+/* Navbar account pill (poza mica + prenume cu ellipsis curat) */
+.nav-link-account {
+  gap: 7px;
+  max-width: 170px;
+  overflow: visible;
+}
+
+.nav-account-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid #bfdbfe;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.nav-account-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nav-account-label {
+  display: inline-block;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Carduri categorii mai mari, cu poza sus */
+.categories-grid {
+  gap: 20px;
+}
+
+.category-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+.category-media {
+  position: relative;
+  width: 100%;
+  height: 185px;
+  background: linear-gradient(135deg, #eff6ff 0%, #e5e7eb 100%);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.category-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.category-card:hover .category-photo {
+  transform: scale(1.03);
+}
+
+.category-photo-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.category-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px;
+}
+
+.category-title {
+  font-size: 1.28rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px;
+}
+
+.category-meta {
+  font-size: 0.94rem;
+}
+
+/* Carduri magazine mai mari, cu logo real pe fundal alb */
+.stores-grid {
+  gap: 18px;
+}
+
+.store-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+
+.store-logo-area {
+  position: relative;
+  width: 100%;
+  height: 126px;
+  padding: 20px 28px;
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.store-logo-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.store-logo-fallback {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.store-card-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.store-card-info-link {
+  min-width: 0;
+  flex: 1;
+}
+
+.store-card-info-link:focus-visible,
+.store-logo-area:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.store-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.store-meta {
+  font-size: 0.9rem;
+  margin-top: 3px;
+}
+
+/* Avatar & Editare profil */
+.profile-avatar {
+  width: 72px;
+  height: 72px;
+  font-size: 1.45rem;
+  overflow: hidden;
+}
+
+.profile-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-edit-section {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.profile-edit-title {
+  margin: 0 0 14px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.avatar-picker {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.avatar-picker-preview {
+  width: 60px;
+  height: 60px;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.avatar-picker-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.avatar-upload-label {
+  cursor: pointer;
+}
+
+.field-hint {
+  margin: 0;
+  width: 100%;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.form-row-2col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+/* Skeleton-uri ajustate la noile dimensiuni */
+.skeleton-category-card {
+  height: 295px;
+  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+  background-size: 200% 100%;
+  border-radius: var(--radius-lg);
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+.skeleton-store-card {
+  height: 204px;
+  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+  background-size: 200% 100%;
+  border-radius: var(--radius-lg);
+  animation: shimmer 1.2s ease-in-out infinite;
+}
+
+@media (max-width: 440px) {
+  .nav-link-account {
+    max-width: 96px;
+    gap: 5px;
+  }
+
+  .nav-account-avatar {
+    width: 21px;
+    height: 21px;
+  }
+
+  .nav-account-label {
+    max-width: 56px;
+  }
+}
+
+@media (min-width: 640px) {
+  .category-media {
+    height: 225px;
+  }
+
+  .form-row-2col {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 960px) {
+  .category-media {
+    height: 250px;
+  }
+
+  .store-logo-area {
+    height: 136px;
+  }
+}
+
+/* =========================================================
+   Centrare pagina cont/logare + Sageata inapoi mai groasa
+   ========================================================= */
+
+.main-content:has(.auth-card) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  justify-content: safe center;
+}
+
+.auth-page-header,
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.main-content:has(.profile-card) > .page-header,
+.profile-card {
+  width: 100%;
+  max-width: 560px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 6px;
+  margin-left: -6px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.back-link::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5'/%3E%3Cpath d='M12 19l-7-7 7-7'/%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5'/%3E%3Cpath d='M12 19l-7-7 7-7'/%3E%3C/svg%3E") no-repeat center / contain;
+  transition: transform 0.15s ease;
+}
+
+.back-link:hover {
+  color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.back-link:hover::before {
+  transform: translateX(-2px);
+}
