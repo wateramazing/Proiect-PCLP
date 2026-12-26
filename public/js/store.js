@@ -9,7 +9,7 @@ import {
 } from './api.js';
 
 const ronFormatter = new Intl.NumberFormat('ro-RO', {
-  minimumFractionDigits: 0,
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 

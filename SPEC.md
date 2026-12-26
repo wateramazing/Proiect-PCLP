@@ -7,10 +7,10 @@ Când merg în mall nu vreau să stau să intru în fiecare magazin ca să văd 
 Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofertele din magazinele mari de mall, direct de pe laptop sau telefon.
 
 ## Categorii și magazine (v1)
-- **Haine si incaltaminte:** Zara, H&M, Pull&Bear, Bershka, Nike, Adidas (~30 produse reduse / magazin)
-- **Tehnologie:** iStyle, Altex, Media Galaxy, Samsung (~30 produse reduse / magazin)
-- **Cosmetice si ingrijire:** Sephora, Douglas, DM (~30 produse reduse / magazin)
-- **Mancare (oferte valabile):** McDonald's, KFC, Burger King, Taco Bell, Subway (5–8 oferte active / magazin: 1+1, combo, voucher, meniu promotional)
+- **Haine si incaltaminte:** Zara, H&M, Pull&Bear, Bershka, Nike (~30 produse reduse / magazin)
+- **Tehnologie:** iStyle, Altex (~30 produse reduse / magazin)
+- **Cosmetice si ingrijire:** Douglas, DM (~30 produse reduse / magazin)
+- **Mancare (oferte valabile):** KFC, Burger King, Taco Bell (5–8 oferte active / magazin: 1+1, combo, voucher, meniu promotional)
 
 ## Funcționalități
 ### Obligatoriu (v1)
@@ -38,7 +38,7 @@ Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofer
 ## Date
 - **Etapa 1 (v1 – demo):** Produsele pentru Haine, Tehnologie si Cosmetice sunt preluate initial din API-ul public **DummyJSON** (inclusiv URL-urile imaginilor demonstrative), convertite in **RON** la un curs fix documentat si salvate local in baza de date printr-un script de populare (seed). Ofertele din categoria Mancare sunt date demonstrative realiste create in acelasi script de populare.
 - **Etapa 2 (ulterior – date reale):** Backend-ul va pastra aceeasi structura a datelor (`produse`, `oferte`), astfel incat sursa de date sa poata fi schimbata ulterior cu feed-uri oficiale/reale fara a rescrie frontendul.
-- **Transparență:** In `README.md` se mentioneaza sursa exacta a datelor, data popularii si conditiile de utilizare, iar in interfata se afiseaza discret ca preturile si ofertele din v1 sunt demonstrative.
+- **Transparență:** In `README.md` se mentioneaza sursa exacta a datelor, data popularii si conditiile de utilizare.
 
 ## Tehnologie si arhitectura
 - **Frontend:** HTML, CSS, JavaScript simplu (responsive pentru telefon si desktop).

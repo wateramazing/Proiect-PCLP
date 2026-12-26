@@ -1406,68 +1406,6 @@ async function fetchAltexProducts() {
 }
 
 
-const SEPHORA_MANUAL_FILE = path.join(__dirname, '..', 'data', 'sephora-manual.json');
-
-async function fetchSephoraProducts() {
-  if (!fs.existsSync(SEPHORA_MANUAL_FILE)) {
-    console.warn(
-      '[SKIP Sephora] API-ul headless cere Akamai + CSRF/sesiune (403 in Node). Pune optional data/sephora-manual.json pentru import.',
-    );
-    return null;
-  }
-
-  const raw = JSON.parse(fs.readFileSync(SEPHORA_MANUAL_FILE, 'utf8'));
-  const hits = Array.isArray(raw?.hits)
-    ? raw.hits
-    : Array.isArray(raw?.products)
-      ? raw.products
-      : Array.isArray(raw)
-        ? raw
-        : [];
-
-  const items = [];
-  const seen = new Set();
-
-  for (const p of hits) {
-    const id = p?.id || p?.product_id || p?.masterId;
-    const name = String(p?.product_name || p?.name || p?.title || '').trim();
-    if (!id || !name) continue;
-
-    const externalId = 'sephora-' + id;
-    if (seen.has(externalId)) continue;
-
-    const newPriceRaw = Number(p?.price ?? p?.sale_price ?? p?.currentPrice);
-    const oldPriceRaw = Number(p?.crossed_price ?? p?.old_price ?? p?.listPrice ?? p?.price);
-    if (!Number.isFinite(newPriceRaw) || newPriceRaw <= 0) continue;
-
-    const oldPrice = Number.isFinite(oldPriceRaw) && oldPriceRaw > newPriceRaw ? Number(oldPriceRaw.toFixed(2)) : null;
-    const newPrice = Number(newPriceRaw.toFixed(2));
-    const discountPercent = oldPrice
-      ? Math.min(100, Math.max(0, Math.round(((oldPrice - newPrice) / oldPrice) * 100)))
-      : 0;
-
-    const imageUrl = String(p?.image_url || p?.image?.url || p?.images?.[0]?.link || '').trim();
-    const productUrl = String(p?.product_url || p?.url || p?.link || '').trim();
-    if (!/^https?:\/\//i.test(imageUrl) || !/^https?:\/\//i.test(productUrl)) continue;
-
-    seen.add(externalId);
-    items.push({
-      external_id: externalId,
-      name,
-      subcategory: String(p?.category || 'Parfumuri & Beauty').trim(),
-      gender: 'femei',
-      image_url: imageUrl,
-      old_price: oldPrice,
-      new_price: newPrice,
-      discount_percent: discountPercent,
-      product_url: productUrl,
-    });
-  }
-
-  return items;
-}
-
-
 const DOUGLAS_MAX_PER_CATEGORY = 120;
 const DOUGLAS_MAX_PAGES = 4;
 const DOUGLAS_HEADERS = {
@@ -2197,16 +2135,6 @@ async function main() {
     saveStoreProducts(db, 'altex', altexItems);
   } catch (err) {
     console.error('[EROARE Altex]', err.message);
-  }
-
-  console.log('Sincronizare Sephora...');
-  try {
-    const sephoraItems = await fetchSephoraProducts();
-    if (Array.isArray(sephoraItems) && sephoraItems.length > 0) {
-      saveStoreProducts(db, 'sephora', sephoraItems);
-    }
-  } catch (err) {
-    console.error('[EROARE Sephora]', err.message);
   }
 
   console.log('Sincronizare Douglas...');

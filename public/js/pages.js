@@ -16,7 +16,7 @@ import {
 } from './api.js';
 
 const ronFormatter = new Intl.NumberFormat('ro-RO', {
-  minimumFractionDigits: 0,
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
@@ -200,6 +200,8 @@ export async function renderAccountPage(ctx) {
     safeAvatarDataUrl,
   } = ctx;
 
+  let activeTab = 'login';
+
   if (state.user) {
     const first = getUserFirstName(state.user);
     document.title = first ? `Cont: ${first} — MiniMall Reduceri` : 'Cont — MiniMall Reduceri';
@@ -208,7 +210,6 @@ export async function renderAccountPage(ctx) {
   }
 
   document.title = 'Cont — MiniMall Reduceri';
-  let activeTab = 'login';
   renderAuthForms();
 
   function bindAvatarPicker({ inputId, previewId, removeBtnId, onChange, getInitial }) {
@@ -312,16 +313,21 @@ export async function renderAccountPage(ctx) {
           <div id="profile-error" class="form-alert form-alert-error" role="alert" hidden></div>
           <form id="profile-form" class="auth-form" novalidate>
             <div class="avatar-picker">
-              <div id="edit-avatar-preview" class="profile-avatar avatar-picker-preview">
-                ${
-                  safeAvatarDataUrl(user.avatar_data)
-                    ? `<img src="${escapeHtml(safeAvatarDataUrl(user.avatar_data))}" alt="Poza de profil" class="profile-avatar-img" />`
-                    : escapeHtml(initial)
-                }
-              </div>
+              <input type="file" id="edit-avatar-input" class="sr-only avatar-input" accept="image/jpeg,image/png,image/webp" />
+              <label for="edit-avatar-input" class="avatar-upload" title="Alege poza de profil">
+                <span class="sr-only">Alege poza de profil</span>
+                <span id="edit-avatar-preview" class="profile-avatar avatar-picker-preview" aria-hidden="true">
+                  ${
+                    safeAvatarDataUrl(user.avatar_data)
+                      ? `<img src="${escapeHtml(safeAvatarDataUrl(user.avatar_data))}" alt="" class="profile-avatar-img" />`
+                      : escapeHtml(initial)
+                  }
+                </span>
+                <span class="avatar-upload-badge" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    </span>
+              </label>
               <div class="avatar-picker-controls">
-                <label for="edit-avatar-input" class="btn btn-sm avatar-upload-label">Alege poza</label>
-                <input type="file" id="edit-avatar-input" accept="image/jpeg,image/png,image/webp" hidden />
                 <button
                   type="button"
                   id="edit-avatar-remove"
@@ -330,7 +336,7 @@ export async function renderAccountPage(ctx) {
                 >
                   Sterge poza
                 </button>
-                <p class="field-hint">JPG, PNG sau WebP (se redimensioneaza automat).</p>
+                <p class="field-hint">Apasa pe cerc pentru a alege poza. JPG, PNG sau WebP (se redimensioneaza automat).</p>
               </div>
             </div>
 
@@ -561,12 +567,17 @@ export async function renderAccountPage(ctx) {
             : `
               <form id="register-form" class="auth-form" novalidate>
                 <div class="avatar-picker">
-                  <div id="register-avatar-preview" class="profile-avatar avatar-picker-preview" aria-hidden="true">?</div>
+                  <input type="file" id="register-avatar-input" class="sr-only avatar-input" accept="image/jpeg,image/png,image/webp" />
+              <label for="register-avatar-input" class="avatar-upload" title="Alege poza de profil">
+                <span class="sr-only">Alege poza de profil</span>
+                <span id="register-avatar-preview" class="profile-avatar avatar-picker-preview" aria-hidden="true">?</span>
+                <span class="avatar-upload-badge" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    </span>
+              </label>
                   <div class="avatar-picker-controls">
-                    <label for="register-avatar-input" class="btn btn-sm avatar-upload-label">Poza de profil (optional)</label>
-                    <input type="file" id="register-avatar-input" accept="image/jpeg,image/png,image/webp" hidden />
                     <button type="button" id="register-avatar-remove" class="btn btn-sm btn-danger-outline" hidden>Sterge</button>
-                    <p class="field-hint">JPG, PNG sau WebP.</p>
+                    <p class="field-hint">Apasa pe cerc pentru a alege o poza de profil (optional). JPG, PNG sau WebP.</p>
                   </div>
                 </div>
                 <div class="form-row-2col">
@@ -1277,7 +1288,7 @@ export async function renderCartPage(ctx) {
       contentEl.innerHTML = `
         <div class="state-box">
           <h2 class="state-title">Nu ai produse in cos</h2>
-          <p class="state-text">Adauga produse reduse din magazine pentru a vedea totalul si economia cumulata.</p>
+          <p class="state-text">Adauga produse reduse din magazine pentru a vedea totalul.</p>
           <a href="#/" class="btn btn-primary">Descopera categorii</a>
         </div>
       `;
@@ -1295,11 +1306,11 @@ export async function renderCartPage(ctx) {
         const qty = Number(item.quantity) || 1;
         const imageUrl = safeHttpUrl(item.image_url);
         const productUrl = safeHttpUrl(item.product_url) || safeHttpUrl(item.official_url);
-        const oldPriceText = formatRon(item.old_price);
-        const newPriceText = formatRon(item.new_price);
         const lineTotalText = formatRon(item.line_total);
-        const lineSavings = Number(item.line_savings) || 0;
-        const lineSavingsText = lineSavings > 0 ? formatRon(lineSavings) : '';
+        const lineOriginalText =
+          Number(item.line_original_total) > Number(item.line_total)
+            ? formatRon(item.line_original_total)
+            : '';
 
         return `
           <article class="card cart-item" data-product-id="${escapeHtml(productId)}">
@@ -1327,14 +1338,10 @@ export async function renderCartPage(ctx) {
                 <div class="cart-item-info">
                   <a href="#/magazin/${encodeURIComponent(item.store_slug)}" class="item-store-link">${escapeHtml(item.store_name)}</a>
                   <h2 class="cart-item-title">${escapeHtml(item.name)}</h2>
-                  <div class="cart-unit-prices">
-                    ${oldPriceText ? `<span class="price-old">${escapeHtml(oldPriceText)}</span>` : ''}
-                    ${newPriceText ? `<span class="cart-unit-new">${escapeHtml(newPriceText)} / buc.</span>` : ''}
-                  </div>
                 </div>
                 <div class="cart-item-totals">
+                  ${lineOriginalText ? `<span class="price-old">${escapeHtml(lineOriginalText)}</span>` : ''}
                   <span class="cart-line-total">${escapeHtml(lineTotalText)}</span>
-                  ${lineSavingsText ? `<span class="cart-line-savings">Economisesti ${escapeHtml(lineSavingsText)}</span>` : ''}
                 </div>
               </div>
               <div class="cart-item-actions">
@@ -1382,8 +1389,7 @@ export async function renderCartPage(ctx) {
 
     const totalOriginalText = formatRon(summary.totalOriginalPrice);
     const totalPriceText = formatRon(summary.totalPrice);
-    const totalSavingsVal = Number(summary.totalSavings) || 0;
-    const totalSavingsText = formatRon(totalSavingsVal);
+    const hasDiscount = Number(summary.totalOriginalPrice) > Number(summary.totalPrice);
 
     contentEl.innerHTML = `
       <div class="cart-layout">
@@ -1395,21 +1401,13 @@ export async function renderCartPage(ctx) {
           <dl class="summary-rows">
             <div class="summary-row">
               <dt>Produse (${escapeHtml(totalQty)})</dt>
-              <dd>${escapeHtml(totalOriginalText)}</dd>
+              <dd>${hasDiscount ? `<span class="price-old">${escapeHtml(totalOriginalText)}</span>` : ''}</dd>
             </div>
             <div class="summary-row summary-row-total">
               <dt>Total de plata</dt>
               <dd>${escapeHtml(totalPriceText)}</dd>
             </div>
           </dl>
-          ${
-            totalSavingsVal > 0
-              ? `<div class="summary-savings-box">
-                   <span>Economie totala</span>
-                   <strong>${escapeHtml(totalSavingsText)}</strong>
-                 </div>`
-              : ''
-          }
           <p class="summary-note">MiniMall Reduceri este un catalog de reduceri si nu proceseaza plati sau comenzi (checkout).</p>
           <button type="button" class="btn btn-danger-outline btn-block" id="clear-cart-btn">
             Goleste cosul

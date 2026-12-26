@@ -107,11 +107,23 @@ function showToast(message, { linkHref = '', linkText = '', type = 'info', durat
     toast.appendChild(link);
   }
 
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'toast-close';
+  closeBtn.setAttribute('aria-label', 'Inchide notificarea');
+  closeBtn.textContent = '\u00d7';
+  toast.appendChild(closeBtn);
+
   toastContainerEl.appendChild(toast);
 
-  window.setTimeout(() => {
+  const timerId = window.setTimeout(() => {
     toast.remove();
   }, duration);
+
+  closeBtn.addEventListener('click', () => {
+    window.clearTimeout(timerId);
+    toast.remove();
+  });
 }
 
 function updateHeaderUI() {
