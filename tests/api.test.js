@@ -81,6 +81,15 @@ test('produsele unei categorii: filtru pe magazin, noutati, paginare', async () 
   assert.equal((await call('GET', '/products?category=mancare')).status, 404);
 });
 
+test('sortare: reducere, pret si nume; o valoare necunoscuta revine la cea implicita', async () => {
+  const ids = async (sort) => (await call('GET', `/products?category=haine&sort=${sort}`)).items.map((i) => i.id);
+  assert.deepEqual(await ids('discount_desc'), [3, 1, 2]);
+  assert.deepEqual(await ids('price_asc'), [3, 2, 1]);
+  assert.deepEqual(await ids('price_desc'), [1, 2, 3]);
+  assert.deepEqual(await ids('name_asc'), [3, 1, 2]);
+  assert.deepEqual(await ids('inventat'), [3, 1, 2]);
+});
+
 test('prima pagina: cea mai mare reducere din fiecare magazin', async () => {
   const { deals, new_count } = await call('GET', '/highlights');
   assert.deepEqual([deals.map((d) => d.id), new_count], [[3, 1], 1]);
@@ -214,4 +223,34 @@ test('oferta expirata ramane in cos si favorite, dar nu intra in total si nu mai
   assert.ok((await call('GET', '/favorites/items', { token })).products[0].expired_at);
   assert.equal((await call('POST', '/cart', { token, body: { productId: 4 } })).status, 404);
   assert.equal((await call('GET', '/stores')).stores.find((s) => s.slug === 'zara').items_count, 1);
+});
+
+test('favorite si cos: cer cont; adaugare, cantitati, total si stergere', async () => {
+  assert.equal((await call('GET', '/cart')).status, 401);
+  assert.equal((await call('GET', '/favorites/items')).status, 401);
+  const { token } = await createUser('fav@test.ro');
+
+  const add = (itemType, itemId) => call('POST', '/favorites/items', { token, body: { itemType, itemId } });
+  assert.equal((await add('product', 1)).status, 201);
+  assert.equal((await add('product', 1)).alreadyFavorite, true);
+  assert.equal((await add('food_offer', 1)).status, 201);
+  assert.equal((await add('altceva', 1)).status, 400);
+  assert.equal((await call('GET', '/favorites/items', { token })).total, 2);
+  assert.equal((await call('DELETE', '/favorites/items/product/1', { token })).status, 200);
+  assert.equal((await call('DELETE', '/favorites/items/product/1', { token })).status, 404);
+
+  assert.equal((await call('POST', '/favorites/stores', { token, body: { storeId: 1 } })).status, 201);
+  assert.equal((await call('GET', '/favorites/stores', { token })).total, 1);
+  assert.equal((await call('DELETE', '/favorites/stores/1', { token })).total, 0);
+
+  const cartAdd = (body) => call('POST', '/cart', { token, body });
+  assert.equal((await cartAdd({ productId: 1 })).status, 201);
+  assert.equal((await cartAdd({ productId: 1, quantity: 2 })).summary.totalQuantity, 3);
+  assert.equal((await cartAdd({ productId: 3, quantity: 0 })).status, 400);
+  const { summary } = await cartAdd({ productId: 3 });
+  assert.deepEqual([summary.totalPrice, summary.totalOriginalPrice, summary.totalSavings], [340, 700, 360]);
+  assert.equal((await call('PATCH', '/cart/1', { token, body: { quantity: 100 } })).status, 400);
+  assert.equal((await call('PATCH', '/cart/1', { token, body: { quantity: 1 } })).summary.totalPrice, 140);
+  assert.equal((await call('DELETE', '/cart/1', { token })).items.length, 1);
+  assert.equal((await call('DELETE', '/cart', { token })).items.length, 0);
 });
