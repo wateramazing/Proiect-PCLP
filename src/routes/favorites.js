@@ -43,10 +43,10 @@ function getFavoriteStoresForUser(db, userId) {
         c.type AS category_type,
         CASE
           WHEN c.type = 'food' THEN (
-            SELECT COUNT(*) FROM food_offers fo WHERE fo.store_id = s.id
+            SELECT COUNT(*) FROM food_offers fo WHERE fo.store_id = s.id AND fo.expired_at IS NULL
           )
           ELSE (
-            SELECT COUNT(*) FROM products p WHERE p.store_id = s.id
+            SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.expired_at IS NULL
           )
         END AS items_count,
         fs.created_at AS favorited_at
@@ -192,6 +192,7 @@ router.get('/items', (req, res, next) => {
           p.discount_percent,
           p.product_url,
           p.is_demo,
+          p.expired_at,
           p.created_at,
           s.name AS store_name,
           s.slug AS store_slug,
@@ -225,6 +226,7 @@ router.get('/items', (req, res, next) => {
           fo.old_price,
           fo.image_url,
           fo.is_demo,
+          fo.expired_at,
           fo.created_at,
           s.name AS store_name,
           s.slug AS store_slug,
@@ -286,7 +288,7 @@ router.post('/items', (req, res, next) => {
     const db = getDb();
 
     if (itemType === 'product') {
-      const exists = db.prepare('SELECT id FROM products WHERE id = ?').get(itemId);
+      const exists = db.prepare('SELECT id FROM products WHERE id = ? AND expired_at IS NULL').get(itemId);
       if (!exists) {
         return res.status(404).json({ error: 'Produsul nu a fost găsit.' });
       }
@@ -323,7 +325,7 @@ router.post('/items', (req, res, next) => {
     }
 
     // itemType === 'food_offer'
-    const exists = db.prepare('SELECT id FROM food_offers WHERE id = ?').get(itemId);
+    const exists = db.prepare('SELECT id FROM food_offers WHERE id = ? AND expired_at IS NULL').get(itemId);
     if (!exists) {
       return res.status(404).json({ error: 'Oferta de mâncare nu a fost găsită.' });
     }

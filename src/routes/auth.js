@@ -17,6 +17,40 @@ const AVATAR_DATA_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=
 const MAX_AVATAR_DATA_LENGTH = 350000;
 const SCRYPT_KEYLEN = 64;
 
+const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILS_PER_ACCOUNT = 5;
+const MAX_FAILS_PER_IP = 30;
+// shortcut: tinut in memorie, se pierde la restart; muta-l in baza daca serverul ruleaza in mai multe procese
+const failedAttempts = new Map(); // cheie -> { count, resetAt }
+
+function attemptKeys(req, account) {
+  return [[`${req.ip}|${account}`, MAX_FAILS_PER_ACCOUNT], [req.ip, MAX_FAILS_PER_IP]];
+}
+
+function isBlocked(req, account) {
+  return attemptKeys(req, account).some(([key, max]) => {
+    const entry = failedAttempts.get(key);
+    return entry && entry.resetAt > Date.now() && entry.count >= max;
+  });
+}
+
+function recordFailure(req, account) {
+  const now = Date.now();
+  for (const [key, entry] of failedAttempts) {
+    if (entry.resetAt <= now) failedAttempts.delete(key);
+  }
+  for (const [key] of attemptKeys(req, account)) {
+    const entry = failedAttempts.get(key) || { count: 0, resetAt: now + FAIL_WINDOW_MS };
+    entry.count += 1;
+    failedAttempts.set(key, entry);
+  }
+}
+
+function sendBlocked(res) {
+  res.setHeader('Retry-After', String(FAIL_WINDOW_MS / 1000));
+  return res.status(429).json({ error: 'Prea multe încercări greșite. Încearcă din nou peste 15 minute.' });
+}
+
 function normalizeEmail(value) {
   if (typeof value !== 'string') {
     return '';
@@ -119,6 +153,12 @@ function clearAuthCookie(res) {
   res.setHeader('Set-Cookie', attributes.join('; '));
 }
 
+function issueToken(res, user, version) {
+  const token = signToken({ sub: user.id, email: user.email, username: user.username, ver: version });
+  setAuthCookie(res, token);
+  return token;
+}
+
 function formatPublicUser(row) {
   return {
     id: row.id,
@@ -216,13 +256,7 @@ router.post('/register', (req, res, next) => {
       .get(insertResult.lastInsertRowid);
 
     const user = formatPublicUser(createdUserRow);
-    const token = signToken({
-      sub: user.id,
-      email: user.email,
-      username: user.username,
-    });
-
-    setAuthCookie(res, token);
+    const token = issueToken(res, user, 0);
     return res.status(201).json({ user, token });
   } catch (err) {
     return next(err);
@@ -243,25 +277,23 @@ router.post('/login', (req, res, next) => {
       return res.status(400).json({ error: 'Emailul și parola sunt obligatorii.' });
     }
 
+    if (isBlocked(req, email)) return sendBlocked(res);
+
     const db = getDb();
     const userRow = db
       .prepare(
-        'SELECT id, email, username, first_name, last_name, avatar_data, password_hash, created_at FROM users WHERE LOWER(email) = LOWER(?)',
+        'SELECT id, email, username, first_name, last_name, avatar_data, password_hash, token_version, created_at FROM users WHERE LOWER(email) = LOWER(?)',
       )
       .get(email);
 
     if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+      recordFailure(req, email);
       return res.status(401).json({ error: 'Email sau parola greșită.' });
     }
+    failedAttempts.delete(attemptKeys(req, email)[0][0]);
 
     const user = formatPublicUser(userRow);
-    const token = signToken({
-      sub: user.id,
-      email: user.email,
-      username: user.username,
-    });
-
-    setAuthCookie(res, token);
+    const token = issueToken(res, user, userRow.token_version);
     return res.status(200).json({ user, token });
   } catch (err) {
     return next(err);
@@ -321,6 +353,64 @@ router.patch('/profile', requireAuth, (req, res, next) => {
       .get(req.user.id);
 
     return res.status(200).json({ user: formatPublicUser(updatedRow) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Cere din nou parola pentru actiunile sensibile. Trimite raspunsul si intoarce null daca nu e corecta.
+function confirmPassword(req, res, password) {
+  const account = `user:${req.user.id}`;
+  if (isBlocked(req, account)) {
+    sendBlocked(res);
+    return null;
+  }
+  const row = getDb().prepare('SELECT id, email, username, password_hash, token_version FROM users WHERE id = ?').get(req.user.id);
+  if (!verifyPassword(password, row.password_hash)) {
+    recordFailure(req, account);
+    // 403, nu 401: sesiunea e valida, doar parola introdusa e gresita
+    res.status(403).json({ error: 'Parola actuală este greșită.' });
+    return null;
+  }
+  failedAttempts.delete(attemptKeys(req, account)[0][0]);
+  return row;
+}
+
+/**
+ * PATCH /api/auth/password
+ * Schimba parola si inchide celelalte sesiuni.
+ */
+router.patch('/password', requireAuth, (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body && typeof req.body === 'object' ? req.body : {};
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({ error: 'Parola nouă trebuie să aibă cel puțin 6 caractere.' });
+    }
+    const user = confirmPassword(req, res, currentPassword);
+    if (!user) return undefined;
+
+    getDb()
+      .prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?')
+      .run(hashPassword(newPassword), user.id);
+    issueToken(res, user, user.token_version + 1);
+    return res.json({ message: 'Parola a fost schimbată.' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * DELETE /api/auth/account
+ * Sterge definitiv contul, cu favoritele si cosul lui (cascada).
+ */
+router.delete('/account', requireAuth, (req, res, next) => {
+  try {
+    const user = confirmPassword(req, res, req.body?.password);
+    if (!user) return undefined;
+
+    getDb().prepare('DELETE FROM users WHERE id = ?').run(user.id);
+    clearAuthCookie(res);
+    return res.json({ message: 'Contul a fost șters.' });
   } catch (err) {
     return next(err);
   }

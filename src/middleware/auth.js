@@ -1,4 +1,5 @@
 const crypto = require('node:crypto');
+const { getDb } = require('../db');
 
 const AUTH_COOKIE_NAME = 'minimall_token';
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 zile
@@ -199,9 +200,14 @@ function extractToken(req) {
   return null;
 }
 
+// Tokenul nu mai e valabil daca s-a sters contul sau s-a schimbat parola (token_version creste).
 function buildUserFromPayload(payload) {
   const id = Number(payload.sub);
   if (!Number.isInteger(id) || id <= 0) {
+    return null;
+  }
+  const row = getDb().prepare('SELECT token_version FROM users WHERE id = ?').get(id);
+  if (!row || row.token_version !== (payload.ver ?? 0)) {
     return null;
   }
   return {

@@ -4,16 +4,19 @@ import {
   getStores,
   getMe,
   getCart,
+  getHighlights,
   addFavoriteStore,
   removeFavoriteStore,
 } from './api.js';
-import { renderStorePage } from './store.js';
+import { renderListingPage, renderProductCard, bindItemEvents, attachImageFallbacks, formatSyncedAt } from './store.js';
 import { renderAccountPage, renderFavoritesPage, renderCartPage } from './pages.js';
 
 const appEl = document.getElementById('app');
 const navAccountEl = document.getElementById('nav-account');
 const cartBadgeEl = document.getElementById('cart-badge');
 const toastContainerEl = document.getElementById('toast-container');
+const searchFormEl = document.getElementById('site-search');
+const searchInputEl = document.getElementById('site-search-input');
 
 const state = {
   user: null,
@@ -258,7 +261,7 @@ function formatSlugLabel(slug) {
 
 function parseRoute() {
   const rawHash = window.location.hash || '#/';
-  const path = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
+  const [path, query = ''] = rawHash.replace(/^#/, '').split('?');
   const normalized = path.startsWith('/') ? path : `/${path}`;
   const cleanPath = normalized.replace(/\/+$/, '') || '/';
 
@@ -273,7 +276,16 @@ function parseRoute() {
 
   const storeMatch = cleanPath.match(/^\/magazin\/([^/]+)$/);
   if (storeMatch) {
-    return { name: 'store', slug: decodeURIComponent(storeMatch[1]) };
+    return { name: 'store', slug: decodeURIComponent(storeMatch[1]), query };
+  }
+
+  const categoryProductsMatch = cleanPath.match(/^\/categorie\/([^/]+)\/produse$/);
+  if (categoryProductsMatch) {
+    return { name: 'categoryProducts', slug: decodeURIComponent(categoryProductsMatch[1]), query };
+  }
+
+  if (cleanPath === '/cauta') {
+    return { name: 'search', query };
   }
 
   if (cleanPath === '/favorite') {
@@ -315,7 +327,32 @@ function renderStarIcon(isActive) {
   </svg>`;
 }
 
-async function renderHome(token) {
+async function renderHomeHighlights(ctx) {
+  let data;
+  try {
+    data = await getHighlights();
+  } catch {
+    return; // categoriile raman utilizabile si fara aceasta sectiune
+  }
+  const container = document.getElementById('home-highlights');
+  if (!ctx.isCurrent() || !container || data.deals.length === 0) return;
+
+  const meta = [
+    data.new_count > 0 ? `<a href="#/cauta?isNew=1" class="home-deals-link">${escapeHtml(data.new_count)} ${data.new_count === 1 ? 'produs nou' : 'produse noi'} azi</a>` : '',
+    escapeHtml(formatSyncedAt(data.synced_at)),
+  ].filter(Boolean);
+  container.innerHTML = `
+    <div class="home-deals-head">
+      <h2 class="section-title">Cele mai mari reduceri</h2>
+      <p class="home-deals-meta">${meta.join(' · ')}</p>
+    </div>
+    <div class="products-grid">${data.deals.map((item) => renderProductCard(item, escapeHtml)).join('')}</div>
+  `;
+  attachImageFallbacks(container);
+  bindItemEvents(container, ctx);
+}
+
+async function renderHome(token, ctx) {
   updateActiveNav('home');
   document.title = 'MiniMall Reduceri';
 
@@ -325,7 +362,9 @@ async function renderHome(token) {
       <p class="page-subtitle">Vezi rapid reducerile și ofertele active din magazinele preferate de mall.</p>
     </section>
     <div id="home-content">${renderLoadingSkeleton(4, 'categories-grid', 'skeleton-category-card')}</div>
+    <section id="home-highlights" class="home-highlights"></section>
   `;
+  renderHomeHighlights(ctx);
 
   const contentEl = document.getElementById('home-content');
   try {
@@ -489,7 +528,12 @@ async function renderCategory(slug, token) {
     subtitleEl.textContent = `${formatStoreCount(stores.length)}${state.user ? ' · Magazinele favorite apar primele' : ''}`;
     document.title = `${categoryName} — MiniMall Reduceri`;
 
-    contentEl.innerHTML = renderStoresMarkup(stores);
+    const productCount = stores.reduce((sum, s) => sum + (s.category_type === 'food' ? 0 : s.items_count), 0);
+    const allProductsLink =
+      productCount > 0
+        ? `<a href="#/categorie/${encodeURIComponent(slug)}/produse" class="btn btn-primary all-products-link">Vezi toate cele ${productCount.toLocaleString('ro-RO')} produse</a>`
+        : '';
+    contentEl.innerHTML = allProductsLink + renderStoresMarkup(stores);
     attachSmartImageFallbacks(contentEl);
     bindFavoriteButtons(contentEl, slug, token);
   } catch (err) {
@@ -498,7 +542,7 @@ async function renderCategory(slug, token) {
     subtitleEl.textContent = '';
 
     if (isInvalid) {
-      titleEl.textContent = 'Categorie indisponibila';
+      titleEl.textContent = 'Categorie indisponibilă';
       contentEl.innerHTML = renderErrorBox({
         title: 'Categoria nu există',
         message: 'Categoria căutată nu a fost găsită. Alege una dintre categoriile disponibile.',
@@ -588,6 +632,8 @@ async function renderCurrentRoute() {
   const route = parseRoute();
   const currentHash = window.location.hash || '#/';
 
+  searchInputEl.value = route.name === 'search' ? new URLSearchParams(route.query).get('q') || '' : '';
+
   if (route.name !== 'account' && route.name !== 'notfound') {
     state.previousHash = currentHash;
   }
@@ -622,14 +668,22 @@ async function renderCurrentRoute() {
 
   switch (route.name) {
     case 'home':
-      await renderHome(token);
+      await renderHome(token, pageCtx);
       break;
     case 'category':
       await renderCategory(route.slug, token);
       break;
     case 'store':
       updateActiveNav('home');
-      await renderStorePage(route.slug, pageCtx);
+      await renderListingPage({ kind: 'store', slug: route.slug, query: route.query }, pageCtx);
+      break;
+    case 'categoryProducts':
+      updateActiveNav('home');
+      await renderListingPage({ kind: 'category', slug: route.slug, query: route.query }, pageCtx);
+      break;
+    case 'search':
+      updateActiveNav('');
+      await renderListingPage({ kind: 'search', query: route.query }, pageCtx);
       break;
     case 'favorites':
       updateActiveNav('favorites');
@@ -680,7 +734,7 @@ async function initSession() {
   updateHeaderUI();
 }
 
-// Zoom blocat. Ctrl+0 ramane liber, ca sa poata fi resetat un zoom deja salvat de browser.
+// Zoom blocat pe desktop (Ctrl + rotita/taste); pe telefon se poate mari cu degetele. Ctrl+0 ramane liber, ca sa poata fi resetat un zoom deja salvat de browser.
 // Zoomul din meniul browserului nu poate fi blocat de o pagina.
 function blockZoom() {
   window.addEventListener(
@@ -695,7 +749,16 @@ function blockZoom() {
       event.preventDefault();
     }
   });
-  document.addEventListener('gesturestart', (event) => event.preventDefault());
+}
+
+function initSearch() {
+  searchFormEl.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const q = searchInputEl.value.trim();
+    if (!q) return;
+    searchInputEl.blur(); // inchide tastatura pe telefon
+    window.location.hash = `#/cauta?q=${encodeURIComponent(q)}`;
+  });
 }
 
 function initToTopButton() {
@@ -714,6 +777,7 @@ function initToTopButton() {
 
 async function bootstrap() {
   initToTopButton();
+  initSearch();
   blockZoom();
   updateHeaderUI();
   await initSession();

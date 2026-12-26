@@ -52,10 +52,6 @@ body {
   color: var(--text);
 }
 
-html {
-  touch-action: pan-x pan-y;
-}
-
 a {
   color: inherit;
   text-decoration: none;
@@ -143,6 +139,48 @@ h3 {
   height: 32px;
   color: #fff;
   flex-shrink: 0;
+}
+
+.site-search {
+  flex: 1;
+  display: flex;
+  max-width: 460px;
+  min-width: 0;
+  height: 42px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #fff;
+}
+
+.site-search:focus-within {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.site-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  outline: none;
+}
+
+.site-search button {
+  width: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: var(--sun);
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.site-search button:hover {
+  background: #ffd269;
 }
 
 .nav-links {
@@ -320,6 +358,43 @@ h3 {
 #home-content {
   position: relative;
   margin-top: -90px;
+}
+
+.home-highlights:not(:empty) {
+  margin-top: 40px;
+}
+
+.home-deals-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-bottom: 16px;
+}
+
+.home-deals-head .section-title {
+  margin: 0;
+}
+
+.home-deals-meta {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.home-deals-link {
+  font-weight: 700;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.all-products-link {
+  margin-bottom: 18px;
+}
+
+.listing-food {
+  margin-top: 32px;
 }
 
 /* ---------- Carduri si butoane ---------- */
@@ -869,6 +944,39 @@ h3 {
   font-weight: 800;
   line-height: 1.2;
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
+}
+
+.new-badge {
+  position: absolute;
+  left: 0;
+  bottom: 10px;
+  padding: 3px 12px;
+  border-radius: 0 999px 999px 0;
+  background: var(--sun);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.price-note {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+  color: var(--text-2);
+}
+
+.is-expired :is(.product-media, .cart-item-media) img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.badge-expired {
+  background: var(--text-2);
+  color: #fff;
+}
+
+.product-media .badge-expired {
+  position: absolute;
+  top: 12px;
+  left: 10px;
 }
 
 .product-heart-btn {
@@ -1501,6 +1609,24 @@ a.item-store-link:hover {
   color: var(--text-2);
 }
 
+.profile-security {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.profile-security summary {
+  width: fit-content;
+  padding: 6px 0;
+  font-weight: 600;
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.profile-security .auth-form {
+  margin-top: 12px;
+}
+
 /* ---------- Favorite ---------- */
 .fav-section {
   margin-bottom: 40px;
@@ -1664,6 +1790,7 @@ a.item-store-link:hover {
 }
 
 .cart-item-links {
+  margin-left: auto; /* ramane la dreapta si cand cantitatea e ascunsa (oferta expirata) */
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -1722,8 +1849,18 @@ a.item-store-link:hover {
 }
 
 /* ---------- Breakpoints ---------- */
+@media (max-width: 760px) {
+  .site-search {
+    flex-basis: 100%;
+    max-width: none;
+    order: 1;
+    margin: 4px 0 8px;
+  }
+}
+
 @media (max-width: 600px) {
   .nav-links {
+    order: 2;
     width: 100%;
     justify-content: space-between;
     gap: 0;

@@ -4,6 +4,8 @@ import {
   updateProfile,
   login,
   logout,
+  changePassword,
+  deleteAccount,
   getCart,
   addToCart,
   updateCartItem,
@@ -374,6 +376,37 @@ export async function renderAccountPage(ctx) {
             <button type="submit" class="btn btn-primary" id="save-profile-btn">Salvează modificările</button>
           </form>
         </section>
+
+        <details class="profile-security">
+          <summary>Schimbă parola</summary>
+          <form id="password-form" class="auth-form" novalidate>
+            <div class="form-alert form-alert-error" role="alert" hidden></div>
+            <input type="email" autocomplete="username" value="${escapeHtml(user.email)}" hidden />
+            <div class="form-field">
+              <label for="current-password">Parola actuală</label>
+              <input type="password" id="current-password" autocomplete="current-password" required />
+            </div>
+            <div class="form-field">
+              <label for="new-password">Parola nouă</label>
+              <input type="password" id="new-password" autocomplete="new-password" minlength="6" placeholder="Minim 6 caractere" required />
+            </div>
+            <p class="field-hint">Vei rămâne conectat aici, dar vei fi delogat de pe celelalte dispozitive.</p>
+            <button type="submit" class="btn btn-primary">Schimbă parola</button>
+          </form>
+        </details>
+
+        <details class="profile-security">
+          <summary>Șterge contul</summary>
+          <form id="delete-account-form" class="auth-form" novalidate>
+            <div class="form-alert form-alert-error" role="alert" hidden></div>
+            <p class="field-hint">Se șterg definitiv contul, favoritele și coșul. Acțiunea nu poate fi anulată.</p>
+            <div class="form-field">
+              <label for="delete-password">Confirmă cu parola</label>
+              <input type="password" id="delete-password" autocomplete="current-password" required />
+            </div>
+            <button type="submit" class="btn btn-danger-outline">Șterge contul definitiv</button>
+          </form>
+        </details>
       </div>
     `;
 
@@ -465,6 +498,27 @@ export async function renderAccountPage(ctx) {
       }
     });
 
+    bindPasswordAction('password-form', async (form) => {
+      const newPassword = document.getElementById('new-password').value;
+      if (newPassword.length < 6) throw new Error('Parola nouă trebuie să aibă cel puțin 6 caractere.');
+      await changePassword(document.getElementById('current-password').value, newPassword);
+      form.reset();
+      form.closest('details').open = false;
+      showToast('Parola a fost schimbată.');
+    });
+
+    bindPasswordAction('delete-account-form', async () => {
+      const password = document.getElementById('delete-password').value;
+      if (!password) throw new Error('Introdu parola pentru confirmare.');
+      if (!window.confirm('Sigur vrei să ștergi contul definitiv?')) return;
+      await deleteAccount(password);
+      state.user = null;
+      state.cartCount = 0;
+      updateHeaderUI();
+      showToast('Contul a fost șters.');
+      window.location.hash = '#/';
+    });
+
     const logoutBtn = document.getElementById('logout-btn');
     logoutBtn?.addEventListener('click', async () => {
       logoutBtn.disabled = true;
@@ -491,6 +545,31 @@ export async function renderAccountPage(ctx) {
         showToast(err?.message || 'Nu am putut finaliza delogarea.', { type: 'error' });
         logoutBtn.disabled = false;
         logoutBtn.textContent = 'Delogare';
+      }
+    });
+  }
+
+  function bindPasswordAction(formId, action) {
+    const form = document.getElementById(formId);
+    const errorEl = form.querySelector('[role="alert"]');
+    const submitBtn = form.querySelector('[type="submit"]');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorEl.hidden = true;
+      submitBtn.disabled = true;
+      try {
+        await action(form);
+      } catch (err) {
+        if (!isCurrent()) return;
+        if (err instanceof ApiError && err.status === 401) {
+          handleUnauthorized();
+          renderAuthForms();
+          return;
+        }
+        errorEl.textContent = err?.message || 'A apărut o eroare. Încearcă din nou.';
+        errorEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
       }
     });
   }
@@ -988,7 +1067,7 @@ export async function renderFavoritesPage(ctx) {
                   const newPriceText = formatRon(item.new_price);
 
                   return `
-                    <article class="card product-card${item.category_slug === 'haine' ? ' is-clothing' : ''}">
+                    <article class="card product-card${item.category_slug === 'haine' ? ' is-clothing' : ''}${item.expired_at ? ' is-expired' : ''}">
                       <div class="product-media">
                         ${
                           imageUrl
@@ -1005,7 +1084,8 @@ export async function renderFavoritesPage(ctx) {
                                  <span>${escapeHtml(String(item.name || '?').slice(0, 2).toUpperCase())}</span>
                                </div>`
                         }
-                        ${hasDiscount ? `<span class="discount-badge">-${escapeHtml(Math.round(discount))}%</span>` : ''}
+                        ${item.expired_at ? '<span class="badge badge-expired">Ofertă expirată</span>' : ''}
+                        ${hasDiscount && !item.expired_at ? `<span class="discount-badge">-${escapeHtml(Math.round(discount))}%</span>` : ''}
                         <button
                           type="button"
                           class="fav-btn heart-btn product-heart-btn is-active remove-fav-item-btn"
@@ -1031,14 +1111,18 @@ export async function renderFavoritesPage(ctx) {
                               ? `<a href="${escapeHtml(productUrl)}" class="btn btn-sm btn-ghost" target="_blank" rel="noopener noreferrer">Vezi produsul</a>`
                               : ''
                           }
-                          <button
-                            type="button"
-                            class="btn btn-primary btn-sm fav-add-cart-btn"
-                            data-product-id="${escapeHtml(item.id)}"
-                            data-product-name="${escapeHtml(item.name)}"
-                          >
-                            Adaugă în coș
-                          </button>
+                          ${
+                            item.expired_at
+                              ? ''
+                              : `<button
+                                   type="button"
+                                   class="btn btn-primary btn-sm fav-add-cart-btn"
+                                   data-product-id="${escapeHtml(item.id)}"
+                                   data-product-name="${escapeHtml(item.name)}"
+                                 >
+                                   Adaugă în coș
+                                 </button>`
+                          }
                         </div>
                       </div>
                     </article>
@@ -1054,7 +1138,7 @@ export async function renderFavoritesPage(ctx) {
       favFoodOffers.length > 0
         ? `
           <section class="fav-section">
-            <h2 class="section-title">Oferte Mâncare salvate <span class="section-count">${favFoodOffers.length}</span></h2>
+            <h2 class="section-title">Oferte de mâncare salvate <span class="section-count">${favFoodOffers.length}</span></h2>
             <div class="food-grid">
               ${favFoodOffers
                 .map((offer) => {
@@ -1066,7 +1150,7 @@ export async function renderFavoritesPage(ctx) {
                   const expiresText = formatDateRo(offer.expires_at);
 
                   return `
-                    <article class="card food-card">
+                    <article class="card food-card${offer.expired_at ? ' is-expired' : ''}">
                       ${
                         safeHttpUrl(offer.image_url)
                           ? `<div class="product-media"><img src="${escapeHtml(safeHttpUrl(offer.image_url))}" alt="${escapeHtml(offer.title)}" class="product-image" loading="lazy" decoding="async" data-fallback-name="${escapeHtml(offer.title)}" /></div>`
@@ -1074,6 +1158,7 @@ export async function renderFavoritesPage(ctx) {
                       }
                       <div class="food-card-top">
                         <div class="food-badges">
+                          ${offer.expired_at ? '<span class="badge badge-expired">Ofertă expirată</span>' : ''}
                           ${
                             offer.offer_type
                               ? `<span class="badge ${getOfferBadgeClass(offer.offer_type)}">${escapeHtml(offer.offer_type)}</span>`
@@ -1100,7 +1185,7 @@ export async function renderFavoritesPage(ctx) {
                         <div class="food-meta-row${hasDiscount ? ' is-reduced' : ''}">
                           ${offer.old_price ? `<span class="price-old">${escapeHtml(formatRon(offer.old_price))}</span>` : ''}
                           ${priceText ? `<span class="food-price">${escapeHtml(priceText)}</span>` : ''}
-                          ${expiresText ? `<span class="food-expiry">Expira la ${escapeHtml(expiresText)}</span>` : ''}
+                          ${expiresText ? `<span class="food-expiry">Expiră la ${escapeHtml(expiresText)}</span>` : ''}
                         </div>
                       </div>
                       ${
@@ -1303,7 +1388,9 @@ export async function renderCartPage(ctx) {
 
     const totalQty = Number(summary.totalQuantity) || 0;
     if (subtitleEl) {
-      subtitleEl.textContent = totalQty === 1 ? '1 produs în coș' : `${totalQty} produse în coș`;
+      const expiredCount = items.filter((item) => item.expired_at).length;
+      const expiredText = expiredCount > 0 ? ` · ${expiredCount === 1 ? '1 ofertă expirată' : `${expiredCount} oferte expirate`}` : '';
+      subtitleEl.textContent = (totalQty === 1 ? '1 produs în coș' : `${totalQty} produse în coș`) + expiredText;
     }
 
     const rowsMarkup = items
@@ -1319,7 +1406,7 @@ export async function renderCartPage(ctx) {
             : '';
 
         return `
-          <article class="card cart-item" data-product-id="${escapeHtml(productId)}">
+          <article class="card cart-item${item.expired_at ? ' is-expired' : ''}" data-product-id="${escapeHtml(productId)}">
             ${
               imageUrl
                 ? `<div class="cart-item-media">
@@ -1346,12 +1433,16 @@ export async function renderCartPage(ctx) {
                   <h2 class="cart-item-title">${escapeHtml(item.name)}</h2>
                 </div>
                 <div class="cart-item-totals">
-                  ${lineOriginalText ? `<span class="price-old">${escapeHtml(lineOriginalText)}</span>` : ''}
-                  <span class="cart-line-total">${escapeHtml(lineTotalText)}</span>
+                  ${
+                    item.expired_at
+                      ? '<span class="badge badge-expired">Ofertă expirată</span>'
+                      : `${lineOriginalText ? `<span class="price-old">${escapeHtml(lineOriginalText)}</span>` : ''}
+                         <span class="cart-line-total">${escapeHtml(lineTotalText)}</span>`
+                  }
                 </div>
               </div>
               <div class="cart-item-actions">
-                <div class="qty-control" role="group" aria-label="Cantitate pentru ${escapeHtml(item.name)}">
+                <div class="qty-control"${item.expired_at ? ' hidden' : ''} role="group" aria-label="Cantitate pentru ${escapeHtml(item.name)}">
                   <button
                     type="button"
                     class="qty-btn qty-dec-btn"

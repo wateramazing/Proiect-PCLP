@@ -14,6 +14,8 @@ const PORT = Number(process.env.PORT) || 3000;
 initDb();
 
 const app = express();
+// In productie, serverul sta in spatele unui proxy: fara asta, toti vizitatorii ar avea acelasi IP.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) => {

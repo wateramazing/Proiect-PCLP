@@ -20,20 +20,34 @@ const CATEGORIES = [
 ];
 
 const STORES = [
-  // Haine si incaltaminte (5 magazine)
+  // Haine si incaltaminte (12 magazine)
   { categorySlug: 'haine', slug: 'zara', name: 'Zara', officialUrl: 'https://www.zara.com/ro/' },
   { categorySlug: 'haine', slug: 'hm', name: 'H&M', officialUrl: 'https://www2.hm.com/ro_ro/index.html' },
   { categorySlug: 'haine', slug: 'pull-and-bear', name: 'Pull&Bear', officialUrl: 'https://www.pullandbear.com/ro/' },
   { categorySlug: 'haine', slug: 'bershka', name: 'Bershka', officialUrl: 'https://www.bershka.com/ro/' },
   { categorySlug: 'haine', slug: 'nike', name: 'Nike', officialUrl: 'https://www.nike.com/ro/' },
+  { categorySlug: 'haine', slug: 'reserved', name: 'Reserved', officialUrl: 'https://www.reserved.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'cropp', name: 'Cropp', officialUrl: 'https://www.cropp.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'house', name: 'House', officialUrl: 'https://www.housebrand.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'mohito', name: 'Mohito', officialUrl: 'https://www.mohito.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'stradivarius', name: 'Stradivarius', officialUrl: 'https://www.stradivarius.com/ro/' },
+  { categorySlug: 'haine', slug: 'massimo-dutti', name: 'Massimo Dutti', officialUrl: 'https://www.massimodutti.com/ro/' },
+  { categorySlug: 'haine', slug: 'office-shoes', name: 'Office Shoes', officialUrl: 'https://www.officeshoes.ro/' },
 
-  // Tehnologie (2 magazine)
+  // Tehnologie (5 magazine)
   { categorySlug: 'tehnologie', slug: 'istyle', name: 'iStyle', officialUrl: 'https://istyle.ro/' },
   { categorySlug: 'tehnologie', slug: 'altex', name: 'Altex', officialUrl: 'https://altex.ro/' },
+  { categorySlug: 'tehnologie', slug: 'tefal', name: 'Tefal Home & Cook', officialUrl: 'https://www.tefal.ro/' },
+  { categorySlug: 'tehnologie', slug: 'dreame', name: 'Dreame', officialUrl: 'https://ro.dreametech.com/' },
+  { categorySlug: 'tehnologie', slug: 'roborock', name: 'Roborock', officialUrl: 'https://ro.roborock.com/' },
 
-  // Cosmetice si ingrijire (2 magazine)
+  // Cosmetice si ingrijire (6 magazine)
   { categorySlug: 'cosmetice', slug: 'douglas', name: 'Douglas', officialUrl: 'https://www.douglas.ro/' },
   { categorySlug: 'cosmetice', slug: 'dm', name: 'DM', officialUrl: 'https://www.dm.ro/' },
+  { categorySlug: 'cosmetice', slug: 'bath-and-body-works', name: 'Bath & Body Works', officialUrl: 'https://bathandbodyworks.ro/' },
+  { categorySlug: 'cosmetice', slug: 'yves-rocher', name: 'Yves Rocher', officialUrl: 'https://www.yves-rocher.ro/' },
+  { categorySlug: 'cosmetice', slug: 'flormar', name: 'Flormar', officialUrl: 'https://flormar.ro/' },
+  { categorySlug: 'cosmetice', slug: 'loccitane', name: "L'Occitane", officialUrl: 'https://ro.loccitane.com/' },
 
   // Mancare (3 magazine)
   { categorySlug: 'mancare', slug: 'kfc', name: 'KFC', officialUrl: 'https://www.kfc.ro/' },
@@ -103,7 +117,7 @@ function buildFoodOffersByStore() {
       {
         title: 'Box 5 Hot Wings + Cartofi',
         description: 'Cutie rapida cu 5 aripioare picante si cartofi medii.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 23,
         discount_percent: 20,
         expires_at: futureDateIso(11),
@@ -135,7 +149,7 @@ function buildFoodOffersByStore() {
       {
         title: '3 Crispy Strips + Sos Usturoi',
         description: 'Gustare crocanta la pret promotional.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 18,
         discount_percent: 25,
         expires_at: futureDateIso(8),
@@ -161,7 +175,7 @@ function buildFoodOffersByStore() {
       {
         title: 'Big King + Inele de Ceapa',
         description: 'Big King insotit de o portie medie de onion rings.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 24,
         discount_percent: 23,
         expires_at: futureDateIso(6),
@@ -211,7 +225,7 @@ function buildFoodOffersByStore() {
       {
         title: 'Burrito Supreme + Bautura',
         description: 'Burrito Supreme cu sos smantana si bautura 0.4L.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 24,
         discount_percent: 20,
         expires_at: futureDateIso(8),
@@ -235,7 +249,7 @@ function buildFoodOffersByStore() {
       {
         title: 'Cinnamon Twists la 8 RON',
         description: 'Desertul crocant cu scortisoara la pret special.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 8,
         discount_percent: 33,
         expires_at: futureDateIso(27),
@@ -568,6 +582,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  CATEGORIES,
+  STORES,
   seedDatabase,
   USD_TO_RON_RATE,
   SNAPSHOT_PATH,

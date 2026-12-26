@@ -70,6 +70,7 @@ function getCartWithSummary(db, userId) {
         p.new_price,
         p.discount_percent AS product_discount_percent,
         p.product_url,
+        COALESCE(p.expired_at, fo.expired_at) AS expired_at,
         fo.title AS offer_title,
         fo.description AS offer_description,
         fo.offer_type,
@@ -100,7 +101,9 @@ function getCartWithSummary(db, userId) {
 
   const items = rows.map((row) => {
     const quantity = Number.isFinite(Number(row.quantity)) ? Number(row.quantity) : 0;
-    totalQuantity += quantity;
+    // ofertele expirate raman in lista, dar nu mai intra in total
+    const countedQuantity = row.expired_at ? 0 : quantity;
+    totalQuantity += countedQuantity;
 
     if (row.item_type === 'food_offer') {
       const parsedOfferPrice =
@@ -108,8 +111,8 @@ function getCartWithSummary(db, userId) {
       const safePrice = Number.isFinite(parsedOfferPrice) && parsedOfferPrice >= 0 ? parsedOfferPrice : 0;
       const lineTotal = round2(safePrice * quantity);
 
-      totalOriginalPrice += safePrice * quantity;
-      totalPrice += safePrice * quantity;
+      totalOriginalPrice += safePrice * countedQuantity;
+      totalPrice += safePrice * countedQuantity;
 
       return {
         id: row.id,
@@ -117,6 +120,7 @@ function getCartWithSummary(db, userId) {
         product_id: null,
         food_offer_id: row.food_offer_id,
         quantity,
+        expired_at: row.expired_at,
         name: row.offer_title,
         description: row.offer_description,
         offer_type: row.offer_type,
@@ -148,9 +152,9 @@ function getCartWithSummary(db, userId) {
     const lineTotal = newPrice * quantity;
     const lineSavings = unitSavings * quantity;
 
-    totalOriginalPrice += lineOriginalTotal;
-    totalPrice += lineTotal;
-    totalSavings += lineSavings;
+    totalOriginalPrice += oldPrice * countedQuantity;
+    totalPrice += newPrice * countedQuantity;
+    totalSavings += unitSavings * countedQuantity;
 
     return {
       id: row.id,
@@ -158,6 +162,7 @@ function getCartWithSummary(db, userId) {
       product_id: row.product_id,
       food_offer_id: null,
       quantity,
+      expired_at: row.expired_at,
       name: row.product_name,
       subcategory: row.subcategory,
       gender: row.gender,
@@ -232,7 +237,7 @@ router.post('/', (req, res, next) => {
     }
 
     const db = getDb();
-    const productExists = db.prepare('SELECT id FROM products WHERE id = ?').get(productId);
+    const productExists = db.prepare('SELECT id FROM products WHERE id = ? AND expired_at IS NULL').get(productId);
     if (!productExists) {
       return res.status(404).json({ error: 'Produsul nu a fost găsit.' });
     }
