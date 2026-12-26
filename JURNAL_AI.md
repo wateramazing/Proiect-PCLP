@@ -1,55 +1,34 @@
 # Jurnal AI
 
-Cum am folosit instrumentele de inteligență artificială la acest proiect. Câmpurile „De completat” trebuie scrise de autor.
+Cum am folosit instrumentele de inteligență artificială la acest proiect. Jurnalul a fost redactat cu Claude Code, la cererea mea, din conversații și din istoricul Git.
 
-## Model pentru o intrare
+## 21–25.12.2026: specificație, backend, interfață, primele date reale
 
-- **Data:**
-- **Instrument:**
-- **Ce am cerut:**
-- **Ce a făcut:**
-- **Cum am verificat:**
-- **Ce am schimbat sau respins și de ce:**
-- **Ce am învățat:**
+Specificația, serverul, conturile, favoritele, coșul, interfața și prima sincronizare cu magazinele, pe tichete (#1–#8) și pull request-uri. Cererile și instrumentele din aceste zile nu au fost notate atunci, iar istoricul Git arată doar pașii.
 
-## Intrări
+## 26.12.2026: curățare și date corecte
 
-### 21–25.12.2026: specificație, backend, interfață, primele date reale
+- **Cum a apărut:** unele reduceri erau false, pozele erau neclare, iar la mâncare erau date inventate.
+- **Rezultat:** magazine curățate, reduceri reale, filtre și poze mai bune.
+- **Ce am învățat:** datele trebuie verificate la sursă; un preț „tăiat” nu înseamnă mereu o reducere reală.
 
-- **De completat:** instrumentele folosite, cererile făcute și ce ai verificat. Pașii sunt în istoricul Git (`git log`).
+## 26.12.2026: magazine noi și îmbunătățiri (Claude Code)
 
-### 26.12.2026: magazine noi și actualizare zilnică
+- **Ce am cerut:** mai multe magazine, reduceri fără PRP, link direct la produs, script zilnic, apoi idei de îmbunătățire.
+- **Ce a făcut:** 14 magazine noi, căutare în toate magazinele, subcategorii comune, istoric de preț, noutăți, oferte expirate, securitate mai bună la cont și teste.
+- **Verificare:** teste automate, sincronizarea celor 26 de magazine și parcurgerea site-ului în browser. Linkurile Massimo Dutti nu au putut fi verificate automat.
+- **Ce am respins:** coșul și favoritele fără cont.
 
-- **Instrument:** Claude Code
-- **Ce am cerut:** mai multe magazine de mall la haine, tehnologie și cosmetice, cu reduceri reale (fără PRP), link direct la produs și un script zilnic.
-- **Ce a făcut:** 14 magazine noi în `src/sync.js`, sigle, teste și programarea zilnică în Windows.
-- **Cum am verificat:** teste automate și o sincronizare completă a celor 26 de magazine. La Massimo Dutti linkurile nu au putut fi verificate automat, din cauza protecției anti-bot.
-- **Ce am schimbat sau respins și de ce:** De completat
-- **Ce am învățat:** De completat
+## 26.12.2026: confirmare email, teste și publicare (Claude Code)
 
-### 26.12.2026: îmbunătățiri ale site-ului
+- **Ce am cerut:** verificare prin email, resetarea parolei, terminarea issue-urilor #9 și #10 și publicare online gratuită.
+- **Ce a făcut:** emailuri cu linkuri de unică folosință, teste pentru sortare, favorite și coș, configurația Render, documentație și capturi.
+- **Verificare:** am publicat pe Render și am confirmat că site-ul și emailurile funcționează.
+- **Ce am schimbat:** am ales publicarea online în locul unui video.
+- **Ce am învățat:** serviciile gratuite au limite care schimbă soluția: fără disc persistent și cu porturile obișnuite de email blocate.
 
-- **Instrument:** Claude Code
-- **Ce am cerut:** o listă de idei de îmbunătățire, apoi toate în afară de coș și favorite fără cont.
-- **Ce a făcut:** căutare în toate magazinele, produse pe categorii, subcategorii comune, istoric de preț, noutăți, oferte expirate, filtre în link, securitatea contului, teste în GitHub Actions.
-- **Cum am verificat:** teste automate pe Node 22 și 26 și o parcurgere a site-ului în Chrome pe o copie a bazei de date.
-- **Ce am schimbat sau respins și de ce:** am respins coșul și favoritele fără cont. Motivul: De completat
-- **Ce am învățat:** De completat
+## 26.12.2026: magazine goale pe site (Claude Code)
 
-### 26.12.2026: confirmarea emailului și resetarea parolei
-
-- **Instrument:** Claude Code
-- **Ce am cerut:** verificare prin email la crearea contului și la resetarea parolei, sigură și cu interfața actualizată.
-- **Ce a făcut:** linkuri de unică folosință trimise prin SMTP (`nodemailer`), limită de emailuri, pagini noi în interfață, teste.
-- **Cum am verificat:** De completat
-- **Ce am schimbat sau respins și de ce:** De completat
-- **Ce am învățat:** De completat
-
-### 26.12.2026: teste, publicare și documentație (issue #9 și #10)
-
-- **Instrument:** Claude Code
-- **Ce am cerut:** un plan pentru cele două issue-uri rămase, apoi realizarea lui, cu publicare online gratuită în locul unui video.
-- **Ce a făcut:** teste pentru sortare, favorite și coș; `render.yaml` și reîmprospătarea zilnică; README, capturi de ecran și fișa de testare.
-- **Cum am verificat:** De completat (Claude a rulat cele 27 de teste, o sincronizare de la o bază goală și o pornire în modul producție, local; publicarea pe Render nu a fost verificată de el).
-- **Ce am schimbat sau respins și de ce:** am ales publicarea online în locul video-ului propus. Motivul: De completat
-- **Ce am învățat:** De completat
+- **Ce nu a mers:** după publicare, mai multe magazine apăreau cu zero produse, deși pe calculatorul meu sincronizarea mergea. Testele locale nu puteau prinde asta.
+- **Corecție:** calculatorul de acasă publică reducerile, iar site-ul le preia pentru magazinele care refuză serverul. Am ales actualizarea manuală, nu programată, pentru că laptopul nu e pornit mereu.
+- **Ce am învățat:** „merge la mine” nu înseamnă că merge și pe server; aplicația trebuie verificată acolo unde rulează.

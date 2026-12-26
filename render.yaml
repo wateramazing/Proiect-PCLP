@@ -8,7 +8,7 @@ services:
     plan: free
     region: frankfurt
     # Un magazin care nu raspunde nu trebuie sa opreasca publicarea
-    buildCommand: npm ci && (npm run sync || echo "Unele magazine nu au raspuns")
+    buildCommand: npm ci && (npm run sync || echo "Unele magazine nu au raspuns") && (node src/catalog-snapshot.js import || echo "Catalogul publicat nu a putut fi preluat")
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
