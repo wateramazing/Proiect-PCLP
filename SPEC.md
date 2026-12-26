@@ -38,6 +38,7 @@ Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofer
 - [facut] Confirmarea adresei de email la inregistrare si resetarea parolei prin email.
 - [poate] Selectare mall specific / filtru pe oras.
 - [poate] Notificari pentru reduceri mari la magazinele favorite.
+- [poate] Adaugarea a mai multe magazine.
 
 ## Date
 - **Etapa 1 (v1 – demo):** Produsele pentru Haine, Tehnologie si Cosmetice sunt preluate initial din API-ul public **DummyJSON** (inclusiv URL-urile imaginilor demonstrative), convertite in **RON** la un curs fix documentat si salvate local in baza de date printr-un script de populare (seed). Ofertele din categoria Mancare sunt date demonstrative realiste create in acelasi script de populare.

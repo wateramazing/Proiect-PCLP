@@ -12,13 +12,11 @@
 
 Ca să afli ce e redus într-un mall, trebuie să iei pe rând site-ul fiecărui magazin. MiniMall le adună: haine și încălțăminte, tehnologie, cosmetice și mâncare, din 26 de magazine. Cauți o dată, compari, apoi cumperi direct de la magazin.
 
-Prețul vechi afișat este unul practicat de magazin, nu prețul recomandat de producător, deci reducerile sunt cele reale.
-
 ## Ce poți face
 
 - căuta în toate magazinele deodată, cu sau fără diacritice;
 - filtra și sorta după preț, reducere, gen sau tip de produs;
-- vedea cele mai mari reduceri, noutățile și istoricul de preț;
+- vedea cele mai mari reduceri și noutăți;
 - salva favorite și aduna un coș orientativ, care îți arată cât economisești, cu un cont confirmat pe email.
 
 ![Pagina unui magazin](docs/capturi/magazin.png)
@@ -48,7 +46,7 @@ Restul (actualizare, emailuri, publicare): [docs/instalare.md](docs/instalare.md
 
 ## Date și drepturi
 
-Produsele și ofertele vin de pe site-urile și API-urile publice ale magazinelor (ultima verificare completă: 26.12.2026; data actualizării apare și în aplicație). Datele demonstrative pentru dezvoltare vin din [DummyJSON](https://dummyjson.com).
+Produsele și ofertele vin de pe site-urile și API-urile publice ale magazinelor. Datele demonstrative pentru dezvoltare vin din [DummyJSON](https://dummyjson.com).
 
 Numele, siglele, fotografiile și prețurile aparțin magazinelor. Nu avem o licență de redistribuire și nu suntem afiliați cu ele: este un proiect de facultate, necomercial.
 

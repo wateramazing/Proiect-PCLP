@@ -18,16 +18,3 @@ Configurația este în [render.yaml](../render.yaml). Emailurile merg prin [Brev
 4. Opțional, pentru republicare zilnică: pune *Deploy Hook*-ul din Render în secretul GitHub `RENDER_DEPLOY_HOOK`.
 
 Limitele planului gratuit: conturile, favoritele, coșul și istoricul de preț se pierd la repornire, iar serverul adoarme după 15 minute fără vizitatori.
-
-## Magazinele care refuză serverul
-
-Zara, Bershka, Pull&Bear, Stradivarius, Massimo Dutti, Office Shoes, Douglas și Yves Rocher nu răspund serverului Render. Calculatorul de acasă le descarcă și le publică pe ramura `catalog`, de unde le ia site-ul.
-
-În `.env`, pe acel calculator:
-
-```sh
-CATALOG_PUBLISH=1
-RENDER_DEPLOY_HOOK=   # linkul din Render > Settings > Deploy Hook
-```
-
-Apoi dublu click pe `actualizeaza.bat`. Fără `RENDER_DEPLOY_HOOK`, apasă în Render *Manual Deploy*. Dacă trec mai mult de 14 zile fără actualizare, magazinele acestea apar fără produse, ca să nu arate prețuri vechi.
