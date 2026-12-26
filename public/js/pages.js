@@ -188,6 +188,40 @@ function renderAvatarHtml(avatarData, fallbackInitial, extraClass, escapeHtml, s
   return `<div class="profile-avatar ${escapeHtml(extraClass)}" aria-hidden="true">${escapeHtml(fallbackInitial)}</div>`;
 }
 
+const RESEND_DELAY_MS = 30000;
+
+function renderEyeIcon(isVisible) {
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+    <circle cx="12" cy="12" r="3"></circle>
+    ${isVisible ? '<line x1="3" y1="21" x2="21" y2="3"></line>' : ''}
+  </svg>`;
+}
+
+// Pune butonul cu ochi in fiecare camp de parola
+function addPasswordToggles(container) {
+  for (const input of container.querySelectorAll('input[type="password"]')) {
+    const wrap = document.createElement('div');
+    wrap.className = 'password-wrap';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'password-toggle';
+    const setVisible = (isVisible) => {
+      input.type = isVisible ? 'text' : 'password';
+      btn.title = isVisible ? 'Ascunde parola' : 'Arată parola';
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = renderEyeIcon(isVisible);
+    };
+    btn.addEventListener('click', () => setVisible(input.type === 'password'));
+    // afisata ca text, parola nu trebuie corectata sau trimisa la verificarea ortografica
+    input.spellcheck = false;
+    input.autocapitalize = 'none';
+    setVisible(false);
+    input.replaceWith(wrap);
+    wrap.append(input, btn);
+  }
+}
+
 /* =========================================================
    #/cont — Account / Login / Register / Profile Edit
    #/confirma-email, #/resetare-parola — linkurile din emailuri
@@ -208,6 +242,7 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
   } = ctx;
 
   let activeTab = 'login';
+  let resendTimer = 0;
 
   // Inaintea verificarii sesiunii: linkul poate fi deschis si cand esti logat.
   if (action) {
@@ -423,6 +458,8 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
       </div>
     `;
 
+    addPasswordToggles(appEl);
+
     const editSection = document.getElementById('profile-edit-section');
     const toggleBtn = document.getElementById('toggle-edit-profile-btn');
     toggleBtn?.addEventListener('click', () => {
@@ -568,6 +605,7 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
     const submitBtn = form.querySelector('[type="submit"]');
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (submitBtn.hidden) return; // Enter intr-un camp, cat timp retrimiterea asteapta
       errorEl.hidden = true;
       submitBtn.disabled = true;
       try {
@@ -626,6 +664,7 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
         </form>
       </div>
     `;
+    addPasswordToggles(appEl);
     // Pasii deschisi din #/cont nu schimba adresa, deci linkul singur nu ar reafisa formularul.
     document.getElementById('auth-back-link').addEventListener('click', (event) => {
       if (window.location.hash !== '#/cont') return;
@@ -636,17 +675,34 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
     appEl.focus({ preventScroll: true });
   }
 
-  function renderCheckEmail(email) {
+  // Dupa trimitere, butonul dispare si revine dupa 30 de secunde ca "Trimite din nou".
+  function showMailSent(formId, message) {
+    const form = document.getElementById(formId);
+    const submitBtn = form.querySelector('[type="submit"]');
+    form.querySelector('.mail-status').textContent = `${message} Nu a ajuns? Caută și în Spam. Poți cere alt link după 30 de secunde.`;
+    submitBtn.hidden = true;
+    window.clearTimeout(resendTimer);
+    resendTimer = window.setTimeout(() => {
+      submitBtn.textContent = 'Trimite din nou';
+      submitBtn.hidden = false;
+    }, RESEND_DELAY_MS);
+  }
+
+  // justSent: contul tocmai a fost creat; altfel, autentificare cu un cont neconfirmat
+  function renderCheckEmail(email, { justSent }) {
     renderAuthStep({
       title: 'Verifică-ți emailul',
-      subtitle: `Deschide linkul de confirmare trimis la ${email} ca să îți activezi contul. Este valabil 24 de ore.`,
+      subtitle: justSent
+        ? 'Mai ai un pas: deschide linkul din email ca să îți activezi contul.'
+        : `Contul ${email} nu este activat. Deschide linkul de confirmare primit pe email sau cere unul nou.`,
       formId: 'resend-form',
-      body: '<p class="field-hint">Nu a ajuns? Caută și în Spam sau cere un link nou.</p>',
-      submitLabel: 'Trimite din nou',
+      body: '<p class="mail-status" role="status"></p>',
+      submitLabel: 'Trimite un link nou',
     });
+    if (justSent) showMailSent('resend-form', `Am trimis linkul la ${email}. Este valabil 24 de ore.`);
     bindPasswordAction('resend-form', async () => {
       const data = await resendVerification(email);
-      showToast(data.message);
+      if (isCurrent()) showMailSent('resend-form', data.message);
     });
   }
 
@@ -682,16 +738,24 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
           <label for="forgot-email">Email</label>
           <input type="email" id="forgot-email" autocomplete="email" required placeholder="nume@exemplu.ro" value="${escapeHtml(email)}" />
         </div>
-        <p class="field-hint" id="forgot-status" role="status"></p>`,
+        <p class="mail-status" role="status"></p>`,
       submitLabel: 'Trimite linkul',
     });
+    const form = document.getElementById('forgot-form');
+    const emailInput = document.getElementById('forgot-email');
     bindPasswordAction('forgot-form', async () => {
-      const statusEl = document.getElementById('forgot-status');
-      statusEl.textContent = '';
-      const value = document.getElementById('forgot-email').value.trim();
+      const value = emailInput.value.trim();
       if (!validateEmail(value)) throw new Error('Introdu o adresă de email validă.');
       const data = await forgotPassword(value);
-      statusEl.textContent = `${data.message} Este valabil 30 de minute. Caută și în Spam.`;
+      if (isCurrent()) showMailSent('forgot-form', `${data.message} Este valabil 30 de minute.`);
+    });
+    // Alta adresa inseamna alta cerere: nu are de ce sa astepte
+    emailInput.addEventListener('input', () => {
+      window.clearTimeout(resendTimer);
+      form.querySelector('.mail-status').textContent = '';
+      const submitBtn = form.querySelector('[type="submit"]');
+      submitBtn.textContent = 'Trimite linkul';
+      submitBtn.hidden = false;
     });
   }
 
@@ -865,6 +929,8 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
       </div>
     `;
 
+    addPasswordToggles(appEl);
+
     document.getElementById('tab-login')?.addEventListener('click', () => {
       if (activeTab !== 'login') {
         activeTab = 'login';
@@ -948,7 +1014,7 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
           if (!isCurrent()) return;
           if (err instanceof ApiError && err.status === 403) {
             showToast(err.message, { type: 'error' });
-            renderCheckEmail(email);
+            renderCheckEmail(email, { justSent: false });
             return;
           }
           if (err instanceof ApiError && err.status === 401) {
@@ -1004,7 +1070,7 @@ export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
           }
           await register(payload);
           if (!isCurrent()) return;
-          renderCheckEmail(email);
+          renderCheckEmail(email, { justSent: true });
         } catch (err) {
           if (!isCurrent()) return;
           if (err instanceof ApiError && err.status === 409) {
@@ -1615,7 +1681,8 @@ export async function renderCartPage(ctx) {
 
     const totalOriginalText = formatRon(summary.totalOriginalPrice);
     const totalPriceText = formatRon(summary.totalPrice);
-    const hasDiscount = Number(summary.totalOriginalPrice) > Number(summary.totalPrice);
+    const savings = Number(summary.totalSavings) || 0;
+    const savingsPercent = Math.round((savings / Number(summary.totalOriginalPrice)) * 100);
 
     contentEl.innerHTML = `
       <div class="cart-layout">
@@ -1625,10 +1692,18 @@ export async function renderCartPage(ctx) {
         <aside class="card cart-summary" aria-label="Sumar coș">
           <h2 class="summary-title">Sumar coș</h2>
           <dl class="summary-rows">
-            <div class="summary-row">
-              <dt>Produse (${escapeHtml(totalQty)})</dt>
-              <dd>${hasDiscount ? `<span class="price-old">${escapeHtml(totalOriginalText)}</span>` : ''}</dd>
-            </div>
+            ${
+              savings > 0
+                ? `<div class="summary-row">
+                     <dt>Preț inițial</dt>
+                     <dd>${escapeHtml(totalOriginalText)}</dd>
+                   </div>
+                   <div class="summary-row summary-row-savings">
+                     <dt>Economisești</dt>
+                     <dd>${escapeHtml(formatRon(savings))} (${savingsPercent}%)</dd>
+                   </div>`
+                : ''
+            }
             <div class="summary-row summary-row-total">
               <dt>Total de plată</dt>
               <dd>${escapeHtml(totalPriceText)}</dd>

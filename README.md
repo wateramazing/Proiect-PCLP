@@ -19,7 +19,7 @@ Prețul vechi afișat este unul practicat de magazin, nu prețul recomandat de p
 - căuta în toate magazinele deodată, cu sau fără diacritice;
 - filtra și sorta după preț, reducere, gen sau tip de produs;
 - vedea cele mai mari reduceri, noutățile și istoricul de preț;
-- salva favorite și aduna un coș orientativ, cu un cont confirmat pe email.
+- salva favorite și aduna un coș orientativ, care îți arată cât economisești, cu un cont confirmat pe email.
 
 ![Pagina unui magazin](docs/capturi/magazin.png)
 
@@ -64,4 +64,4 @@ Numele, siglele, fotografiile și prețurile aparțin magazinelor. Nu avem o lic
 | *Ai uitat parola?* | Primești un link și alegi altă parolă |
 | Deschide pe telefon | Nimic nu iese din ecran |
 
-Fișa pentru testarea cu utilizatori: [docs/testare.md](docs/testare.md).
+Am testat aplicația și cu 2 persoane, fără explicații. Ce au observat și ce am schimbat: [docs/testare.md](docs/testare.md).

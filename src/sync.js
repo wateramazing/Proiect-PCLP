@@ -1951,6 +1951,10 @@ function saveStoreFoodOffers(db, storeSlug, offers) {
   }
 }
 
+function buildTacoBellImageUrl(image) {
+  return image?.url ? new URL(image.url, 'https://api.taco-bell.ro').href : null;
+}
+
 async function fetchTacoBellFoodOffers() {
   const url = 'https://taco-bell.ro/oferte/__data.json';
   const res = await fetch(url, {
@@ -2005,6 +2009,7 @@ async function fetchTacoBellFoodOffers() {
       discount_percent: null,
       expires_at: null,
       offer_url: offerUrl,
+      image_url: buildTacoBellImageUrl(o.image),
     });
   }
 
@@ -2629,6 +2634,7 @@ module.exports = {
   buildBurgerKingOffers,
   mapIstyleSubcategory,
   buildAltexProductUrl,
+  buildTacoBellImageUrl,
   extractDouglasPrices,
   toSaleItem,
   findInditexSaleCategories,

@@ -32,3 +32,10 @@ Specificația, serverul, conturile, favoritele, coșul, interfața și prima sin
 - **Ce nu a mers:** după publicare, mai multe magazine apăreau cu zero produse, deși pe calculatorul meu sincronizarea mergea. Testele locale nu puteau prinde asta.
 - **Corecție:** calculatorul de acasă publică reducerile, iar site-ul le preia pentru magazinele care refuză serverul. Am ales actualizarea manuală, nu programată, pentru că laptopul nu e pornit mereu.
 - **Ce am învățat:** „merge la mine” nu înseamnă că merge și pe server; aplicația trebuie verificată acolo unde rulează.
+
+## 26.12.2026: testarea cu 2 persoane (Claude Code)
+
+- **Ce am cerut:** rezolvarea problemelor observate de cele două persoane și o casetă de filtrare mai ușor de înțeles.
+- **Ce a făcut:** buton de afișare a parolei, economia totală în coș, retrimiterea emailului după 30 de secunde, sortare separată de filtre, poze la Taco Bell.
+- **Verificare:** teste automate și parcurgerea acelorași pași într-un browser. Verificarea a găsit și o eroare în codul nou, la resetarea parolei imediat după delogare, corectată înainte de publicare.
+- **Ce am învățat:** două persoane care nu cunosc aplicația găsesc probleme pe care testele automate nu le văd. Detalii: [docs/testare.md](docs/testare.md).
