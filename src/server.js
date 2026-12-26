@@ -27,7 +27,7 @@ app.use('/api', catalogRouter);
 
 // 404 pentru rute /api/* inexistente
 app.use('/api', (req, res) => {
-  res.status(404).json({ error: 'Ruta API nu a fost gasita.' });
+  res.status(404).json({ error: 'Ruta API nu a fost găsită.' });
 });
 
 // Fisiere statice pentru frontend (public/)
@@ -40,11 +40,11 @@ app.use((err, req, res, next) => {
   }
   if (err && err.type === 'entity.too.large') {
     return res.status(413).json({
-      error: 'Datele trimise sunt prea mari. Incearca o imagine mai mica.',
+      error: 'Datele trimise sunt prea mari. Încearcă o imagine mai mică.',
     });
   }
   console.error('Eroare neasteptata la server:', err);
-  res.status(500).json({ error: 'A aparut o eroare interna la server.' });
+  res.status(500).json({ error: 'A apărut o eroare internă la server.' });
 });
 
 if (require.main === module) {

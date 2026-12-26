@@ -43,10 +43,10 @@ function parseAvatarData(raw) {
     return { ok: true, value: null };
   }
   if (trimmed.length > MAX_AVATAR_DATA_LENGTH) {
-    return { ok: false, error: 'Poza de profil este prea mare. Alege o imagine mai mica.' };
+    return { ok: false, error: 'Poza de profil este prea mare. Alege o imagine mai mică.' };
   }
   if (!AVATAR_DATA_REGEX.test(trimmed)) {
-    return { ok: false, error: 'Poza de profil trebuie sa fie JPG, PNG sau WebP.' };
+    return { ok: false, error: 'Poza de profil trebuie să fie JPG, PNG sau WebP.' };
   }
   return { ok: true, value: trimmed };
 }
@@ -148,12 +148,12 @@ router.post('/register', (req, res, next) => {
     if (firstName || lastName) {
       if (firstName.length < 2 || firstName.length > 40) {
         return res.status(400).json({
-          error: 'Prenumele trebuie sa aiba intre 2 si 40 de caractere.',
+          error: 'Prenumele trebuie să aibă între 2 și 40 de caractere.',
         });
       }
       if (lastName.length < 2 || lastName.length > 40) {
         return res.status(400).json({
-          error: 'Numele trebuie sa aiba intre 2 si 40 de caractere.',
+          error: 'Numele trebuie să aibă între 2 și 40 de caractere.',
         });
       }
       finalUsername = `${firstName} ${lastName}`;
@@ -161,17 +161,17 @@ router.post('/register', (req, res, next) => {
       finalUsername = legacyUsername;
     } else {
       return res.status(400).json({
-        error: 'Te rugam sa introduci prenumele si numele.',
+        error: 'Te rugăm să introduci prenumele și numele.',
       });
     }
 
     if (!email || !EMAIL_REGEX.test(email)) {
-      return res.status(400).json({ error: 'Te rugam sa introduci o adresa de email valida.' });
+      return res.status(400).json({ error: 'Te rugăm să introduci o adresă de email validă.' });
     }
 
     if (password.length < 6) {
       return res.status(400).json({
-        error: 'Parola trebuie sa aiba cel putin 6 caractere.',
+        error: 'Parola trebuie să aibă cel puțin 6 caractere.',
       });
     }
 
@@ -190,7 +190,7 @@ router.post('/register', (req, res, next) => {
       .get(email);
 
     if (existing) {
-      return res.status(409).json({ error: 'Exista deja un cont cu acest email.' });
+      return res.status(409).json({ error: 'Există deja un cont cu acest email.' });
     }
 
     const passwordHash = hashPassword(password);
@@ -204,7 +204,7 @@ router.post('/register', (req, res, next) => {
         .run(email, finalUsername, firstName || null, lastName || null, avatarData, passwordHash);
     } catch (err) {
       if (err && typeof err.message === 'string' && err.message.includes('UNIQUE constraint failed')) {
-        return res.status(409).json({ error: 'Exista deja un cont cu acest email.' });
+        return res.status(409).json({ error: 'Există deja un cont cu acest email.' });
       }
       throw err;
     }
@@ -240,7 +240,7 @@ router.post('/login', (req, res, next) => {
     const password = typeof body.password === 'string' ? body.password : '';
 
     if (!email || !password) {
-      return res.status(400).json({ error: 'Emailul si parola sunt obligatorii.' });
+      return res.status(400).json({ error: 'Emailul și parola sunt obligatorii.' });
     }
 
     const db = getDb();
@@ -251,7 +251,7 @@ router.post('/login', (req, res, next) => {
       .get(email);
 
     if (!userRow || !verifyPassword(password, userRow.password_hash)) {
-      return res.status(401).json({ error: 'Email sau parola gresita.' });
+      return res.status(401).json({ error: 'Email sau parola greșită.' });
     }
 
     const user = formatPublicUser(userRow);
@@ -280,13 +280,13 @@ router.patch('/profile', requireAuth, (req, res, next) => {
 
     if (firstName.length < 2 || firstName.length > 40) {
       return res.status(400).json({
-        error: 'Prenumele trebuie sa aiba intre 2 si 40 de caractere.',
+        error: 'Prenumele trebuie să aibă între 2 și 40 de caractere.',
       });
     }
 
     if (lastName.length < 2 || lastName.length > 40) {
       return res.status(400).json({
-        error: 'Numele trebuie sa aiba intre 2 si 40 de caractere.',
+        error: 'Numele trebuie să aibă între 2 și 40 de caractere.',
       });
     }
 
@@ -296,7 +296,7 @@ router.patch('/profile', requireAuth, (req, res, next) => {
       .get(req.user.id);
 
     if (!currentRow) {
-      return res.status(401).json({ error: 'Trebuie sa fii autentificat.' });
+      return res.status(401).json({ error: 'Trebuie să fii autentificat.' });
     }
 
     const hasAvatarField = Object.prototype.hasOwnProperty.call(body, 'avatarData');
@@ -337,7 +337,7 @@ router.post('/logout', (req, res) => {
   }
 
   clearAuthCookie(res);
-  return res.status(200).json({ message: 'Delogare reusita.' });
+  return res.status(200).json({ message: 'Delogare reușită.' });
 });
 
 /**
@@ -354,7 +354,7 @@ router.get('/me', requireAuth, (req, res, next) => {
       .get(req.user.id);
 
     if (!userRow) {
-      return res.status(401).json({ error: 'Trebuie sa fii autentificat.' });
+      return res.status(401).json({ error: 'Trebuie să fii autentificat.' });
     }
 
     return res.status(200).json({ user: formatPublicUser(userRow) });

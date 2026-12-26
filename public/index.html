@@ -2,14 +2,20 @@
 <html lang="ro">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>MiniMall Reduceri</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Source+Sans+3:wght@400;600;700&display=swap"
+    />
     <link rel="stylesheet" href="/css/styles.css" />
   </head>
   <body>
     <header class="site-header">
       <div class="container navbar">
-        <a href="#/" class="brand" aria-label="MiniMall Reduceri - Acasa">
+        <a href="#/" class="brand" aria-label="MiniMall Reduceri - Acasă">
           <svg
             class="brand-icon"
             width="22"
@@ -29,11 +35,11 @@
           <span>MiniMall</span>
         </a>
 
-        <nav class="nav-links" aria-label="Navigatie principala">
+        <nav class="nav-links" aria-label="Navigație principală">
           <a href="#/" class="nav-link" data-nav="home">Categorii</a>
           <a href="#/favorite" class="nav-link" data-nav="favorites">Favorite</a>
           <a href="#/cos" class="nav-link nav-link-cart" data-nav="cart">
-            <span>Cos</span>
+            <span>Coș</span>
             <span id="cart-badge" class="badge badge-accent nav-badge" hidden>0</span>
           </a>
           <a href="#/cont" class="nav-link nav-link-account" data-nav="account" id="nav-account">Cont</a>
@@ -42,6 +48,12 @@
     </header>
 
     <main id="app" class="container main-content" tabindex="-1"></main>
+
+    <button type="button" id="to-top-btn" class="to-top-btn" aria-label="Înapoi sus" title="Înapoi sus" hidden>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 19V5M5 12l7-7 7 7"></path>
+      </svg>
+    </button>
 
     <div
       id="toast-container"

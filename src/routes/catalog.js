@@ -94,7 +94,7 @@ router.get('/stores', optionalAuth, (req, res, next) => {
 
       if (!categoryRow) {
         return res.status(400).json({
-          error: 'Categoria specificata este invalida sau nu exista.',
+          error: 'Categoria specificată este invalidă sau nu există.',
         });
       }
 
@@ -179,7 +179,7 @@ router.get('/stores/:slug/items', optionalAuth, (req, res, next) => {
       .get(slug);
 
     if (!storeRow) {
-      return res.status(404).json({ error: 'Magazinul nu a fost gasit.' });
+      return res.status(404).json({ error: 'Magazinul nu a fost găsit.' });
     }
 
     const isStoreFavorite = userId

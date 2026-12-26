@@ -215,17 +215,17 @@ function requireAuth(req, res, next) {
   try {
     const token = extractToken(req);
     if (!token) {
-      return res.status(401).json({ error: 'Trebuie sa fii autentificat.' });
+      return res.status(401).json({ error: 'Trebuie să fii autentificat.' });
     }
 
     const payload = verifyToken(token);
     if (!payload) {
-      return res.status(401).json({ error: 'Trebuie sa fii autentificat.' });
+      return res.status(401).json({ error: 'Trebuie să fii autentificat.' });
     }
 
     const user = buildUserFromPayload(payload);
     if (!user) {
-      return res.status(401).json({ error: 'Trebuie sa fii autentificat.' });
+      return res.status(401).json({ error: 'Trebuie să fii autentificat.' });
     }
 
     req.user = user;

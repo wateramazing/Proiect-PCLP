@@ -22,7 +22,7 @@ async function apiRequest(url, options = {}) {
     response = await fetch(url, fetchOptions);
   } catch {
     throw new ApiError(
-      'Nu am putut contacta serverul. Verifica conexiunea la internet si incearca din nou.',
+      'Nu am putut contacta serverul. Verifică conexiunea la internet și încearcă din nou.',
       0,
     );
   }

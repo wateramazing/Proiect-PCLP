@@ -110,7 +110,7 @@ function showToast(message, { linkHref = '', linkText = '', type = 'info', durat
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'toast-close';
-  closeBtn.setAttribute('aria-label', 'Inchide notificarea');
+  closeBtn.setAttribute('aria-label', 'Închide notificarea');
   closeBtn.textContent = '\u00d7';
   toast.appendChild(closeBtn);
 
@@ -157,10 +157,10 @@ function updateHeaderUI() {
 
     navAccountEl.appendChild(avatarWrap);
     navAccountEl.appendChild(labelSpan);
-    navAccountEl.title = firstName ? `Cont: ${getUserFullName(state.user)}` : 'Completeaza profilul';
+    navAccountEl.title = firstName ? `Cont: ${getUserFullName(state.user)}` : 'Completează profilul';
   } else {
     navAccountEl.textContent = 'Cont';
-    navAccountEl.title = 'Cont si autentificare';
+    navAccountEl.title = 'Cont și autentificare';
   }
 
   if (state.cartCount > 0) {
@@ -227,6 +227,16 @@ function getStoreMonogram(name) {
   return cleaned.slice(0, 2).toUpperCase();
 }
 
+const CATEGORY_LABELS = {
+  'Haine si incaltaminte': 'Haine și încălțăminte',
+  'Cosmetice si ingrijire': 'Cosmetice și îngrijire',
+  Mancare: 'Mâncare',
+};
+
+function categoryLabel(name) {
+  return CATEGORY_LABELS[name] || name;
+}
+
 function formatStoreCount(count) {
   const n = Number(count) || 0;
   return n === 1 ? '1 magazin' : `${n} magazine`;
@@ -235,7 +245,7 @@ function formatStoreCount(count) {
 function formatItemsCount(count, categoryType) {
   const n = Number(count) || 0;
   if (categoryType === 'food') {
-    return n === 1 ? '1 oferta activa' : `${n} oferte active`;
+    return n === 1 ? '1 ofertă activă' : `${n} oferte active`;
   }
   return n === 1 ? '1 produs redus' : `${n} produse reduse`;
 }
@@ -283,17 +293,17 @@ function parseRoute() {
 
 function renderLoadingSkeleton(count = 4, gridClass = 'categories-grid', cardClass = 'skeleton-card') {
   const items = Array.from({ length: count }, () => `<div class="${escapeHtml(cardClass)}"></div>`).join('');
-  return `<div class="${escapeHtml(gridClass)}" aria-busy="true" aria-label="Se incarca">${items}</div>`;
+  return `<div class="${escapeHtml(gridClass)}" aria-busy="true" aria-label="Se încarcă">${items}</div>`;
 }
 
-function renderErrorBox({ title = 'Nu am putut incarca datele', message, retryLabel = 'Reincearca', backHref = '', backLabel = '' }) {
+function renderErrorBox({ title = 'Nu am putut încărca datele', message, retryLabel = 'Reîncearcă', backHref = '', backLabel = '' }) {
   return `
     <div class="state-box state-box-error" role="alert">
       <h2 class="state-title">${escapeHtml(title)}</h2>
       <p class="state-text">${escapeHtml(message)}</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
         ${retryLabel ? `<button type="button" class="btn btn-primary" id="retry-btn">${escapeHtml(retryLabel)}</button>` : ''}
-        ${backHref ? `<a href="${escapeHtml(backHref)}" class="btn">${escapeHtml(backLabel || 'Inapoi')}</a>` : ''}
+        ${backHref ? `<a href="${escapeHtml(backHref)}" class="btn">${escapeHtml(backLabel || 'Înapoi')}</a>` : ''}
       </div>
     </div>
   `;
@@ -310,9 +320,9 @@ async function renderHome(token) {
   document.title = 'MiniMall Reduceri';
 
   appEl.innerHTML = `
-    <section class="page-header">
-      <h1 class="page-title">Alege o categorie</h1>
-      <p class="page-subtitle">Vezi rapid reducerile si ofertele active din magazinele preferate de mall.</p>
+    <section class="page-header home-hero">
+      <h1 class="page-title">Alege o <span>categorie</span></h1>
+      <p class="page-subtitle">Vezi rapid reducerile și ofertele active din magazinele preferate de mall.</p>
     </section>
     <div id="home-content">${renderLoadingSkeleton(4, 'categories-grid', 'skeleton-category-card')}</div>
   `;
@@ -328,9 +338,9 @@ async function renderHome(token) {
     if (categories.length === 0) {
       contentEl.innerHTML = `
         <div class="state-box">
-          <h2 class="state-title">Nu exista categorii momentan</h2>
-          <p class="state-text">Revino in curand sau incearca sa reincarci pagina.</p>
-          <button type="button" class="btn btn-primary" id="retry-btn">Reincearca</button>
+          <h2 class="state-title">Nu există categorii momentan</h2>
+          <p class="state-text">Revino în curând sau încearcă să reîncarci pagina.</p>
+          <button type="button" class="btn btn-primary" id="retry-btn">Reîncearcă</button>
         </div>
       `;
       document.getElementById('retry-btn')?.addEventListener('click', () => renderCurrentRoute());
@@ -346,9 +356,9 @@ async function renderHome(token) {
               <a href="#/categorie/${safeSlug}" class="card card-interactive category-card">
                 <div class="category-media">
                   <img
-                    src="/images/categories/${safeSlug}.jpg"
-                    data-try-srcs="/images/categories/${safeSlug}.png,/images/categories/${safeSlug}.webp"
-                    alt="${escapeHtml(cat.name)}"
+                    src="/images/categories/${safeSlug}.svg"
+                    data-try-srcs="/images/categories/${safeSlug}.jpg"
+                    alt="${escapeHtml(categoryLabel(cat.name))}"
                     class="category-photo"
                     loading="lazy"
                     decoding="async"
@@ -359,7 +369,7 @@ async function renderHome(token) {
                 </div>
                 <div class="category-card-footer">
                   <div class="category-body">
-                    <h2 class="category-title">${escapeHtml(cat.name)}</h2>
+                    <h2 class="category-title">${escapeHtml(categoryLabel(cat.name))}</h2>
                     <p class="category-meta">${escapeHtml(formatStoreCount(cat.store_count))}</p>
                   </div>
                   <svg class="category-arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -377,8 +387,8 @@ async function renderHome(token) {
   } catch (err) {
     if (token !== renderToken) return;
     contentEl.innerHTML = renderErrorBox({
-      message: err?.message || 'A aparut o eroare la incarcarea categoriilor.',
-      retryLabel: 'Reincearca',
+      message: err?.message || 'A apărut o eroare la încărcarea categoriilor.',
+      retryLabel: 'Reîncearcă',
     });
     document.getElementById('retry-btn')?.addEventListener('click', () => renderCurrentRoute());
   }
@@ -388,9 +398,9 @@ function renderStoresMarkup(stores) {
   if (stores.length === 0) {
     return `
       <div class="state-box">
-        <h2 class="state-title">Nu exista magazine in aceasta categorie</h2>
-        <p class="state-text">Alege o alta categorie pentru a vedea reducerile disponibile.</p>
-        <a href="#/" class="btn">Inapoi la categorii</a>
+        <h2 class="state-title">Nu există magazine în această categorie</h2>
+        <p class="state-text">Alege o altă categorie pentru a vedea reducerile disponibile.</p>
+        <a href="#/" class="btn">Înapoi la categorii</a>
       </div>
     `;
   }
@@ -404,7 +414,7 @@ function renderStoresMarkup(stores) {
           const safeSlug = encodeURIComponent(store.slug);
           const favLabel = isFav
             ? `Scoate ${store.name} din favorite`
-            : `Adauga ${store.name} la favorite`;
+            : `Adaugă ${store.name} la favorite`;
 
           return `
             <article class="card card-interactive store-card${isFav ? ' is-favorite' : ''}">
@@ -453,14 +463,14 @@ function renderStoresMarkup(stores) {
 async function renderCategory(slug, token) {
   updateActiveNav('home');
   const cachedCategory = state.categories.find((c) => c.slug.toLowerCase() === slug.toLowerCase());
-  const initialTitle = cachedCategory ? cachedCategory.name : formatSlugLabel(slug);
+  const initialTitle = categoryLabel(cachedCategory ? cachedCategory.name : formatSlugLabel(slug));
   document.title = `${initialTitle} — MiniMall Reduceri`;
 
   appEl.innerHTML = `
     <section class="page-header">
       <a href="#/" class="back-link">Categorii</a>
       <h1 class="page-title" id="category-title">${escapeHtml(initialTitle)}</h1>
-      <p class="page-subtitle" id="category-subtitle">Se incarca lista de magazine...</p>
+      <p class="page-subtitle" id="category-subtitle">Se încarcă lista de magazine...</p>
     </section>
     <div id="category-content">${renderLoadingSkeleton(6, 'stores-grid', 'skeleton-store-card')}</div>
   `;
@@ -474,7 +484,7 @@ async function renderCategory(slug, token) {
     if (token !== renderToken) return;
 
     const stores = Array.isArray(data?.stores) ? data.stores : [];
-    const categoryName = stores[0]?.category_name || initialTitle;
+    const categoryName = categoryLabel(stores[0]?.category_name || initialTitle);
     titleEl.textContent = categoryName;
     subtitleEl.textContent = `${formatStoreCount(stores.length)}${state.user ? ' · Magazinele favorite apar primele' : ''}`;
     document.title = `${categoryName} — MiniMall Reduceri`;
@@ -490,20 +500,20 @@ async function renderCategory(slug, token) {
     if (isInvalid) {
       titleEl.textContent = 'Categorie indisponibila';
       contentEl.innerHTML = renderErrorBox({
-        title: 'Categoria nu exista',
-        message: 'Categoria cautata nu a fost gasita. Alege una dintre categoriile disponibile.',
+        title: 'Categoria nu există',
+        message: 'Categoria căutată nu a fost găsită. Alege una dintre categoriile disponibile.',
         retryLabel: '',
         backHref: '#/',
-        backLabel: 'Inapoi la categorii',
+        backLabel: 'Înapoi la categorii',
       });
       return;
     }
 
     contentEl.innerHTML = renderErrorBox({
-      message: err?.message || 'A aparut o eroare la incarcarea magazinelor.',
-      retryLabel: 'Reincearca',
+      message: err?.message || 'A apărut o eroare la încărcarea magazinelor.',
+      retryLabel: 'Reîncearcă',
       backHref: '#/',
-      backLabel: 'Inapoi la categorii',
+      backLabel: 'Înapoi la categorii',
     });
     document.getElementById('retry-btn')?.addEventListener('click', () => renderCurrentRoute());
   }
@@ -514,7 +524,7 @@ function bindFavoriteButtons(container, categorySlug, token) {
   for (const btn of buttons) {
     btn.addEventListener('click', async () => {
       if (!state.user) {
-        showToast('Conecteaza-te pentru a salva magazine la favorite.', {
+        showToast('Conectează-te pentru a salva magazine la favorite.', {
           linkHref: '#/cont',
           linkText: 'Mergi la Cont',
         });
@@ -532,7 +542,7 @@ function bindFavoriteButtons(container, categorySlug, token) {
           showToast(`${storeName} a fost scos din favorite.`);
         } else {
           await addFavoriteStore(storeId);
-          showToast(`${storeName} a fost adaugat la favorite.`);
+          showToast(`${storeName} a fost adăugat la favorite.`);
         }
 
         if (token !== renderToken) return;
@@ -542,7 +552,7 @@ function bindFavoriteButtons(container, categorySlug, token) {
           state.user = null;
           state.cartCount = 0;
           updateHeaderUI();
-          showToast('Sesiunea a expirat. Conecteaza-te din nou.', {
+          showToast('Sesiunea a expirat. Conectează-te din nou.', {
             linkHref: '#/cont',
             linkText: 'Mergi la Cont',
           });
@@ -555,7 +565,7 @@ function bindFavoriteButtons(container, categorySlug, token) {
   }
 }
 
-function renderPlaceholder({ navKey, title, subtitle, message, backHref = '#/', backLabel = 'Inapoi la categorii' }) {
+function renderPlaceholder({ navKey, title, subtitle, message, backHref = '#/', backLabel = 'Înapoi la categorii' }) {
   updateActiveNav(navKey);
   document.title = `${title} — MiniMall Reduceri`;
 
@@ -566,7 +576,7 @@ function renderPlaceholder({ navKey, title, subtitle, message, backHref = '#/', 
       ${subtitle ? `<p class="page-subtitle">${escapeHtml(subtitle)}</p>` : ''}
     </section>
     <div class="state-box">
-      <h2 class="state-title">In curs de pregatire</h2>
+      <h2 class="state-title">În curs de pregătire</h2>
       <p class="state-text">${escapeHtml(message)}</p>
       <a href="${escapeHtml(backHref)}" class="btn btn-primary">${escapeHtml(backLabel)}</a>
     </div>
@@ -593,7 +603,7 @@ async function renderCurrentRoute() {
       state.user = null;
       state.cartCount = 0;
       updateHeaderUI();
-      showToast('Sesiunea a expirat. Conecteaza-te din nou.', {
+      showToast('Sesiunea a expirat. Conectează-te din nou.', {
         linkHref: '#/cont',
         linkText: 'Mergi la Cont',
       });
@@ -605,6 +615,7 @@ async function renderCurrentRoute() {
     attachSmartImageFallbacks,
     formatItemsCount,
     formatSlugLabel,
+    categoryLabel,
     renderErrorBox,
     renderStarIcon,
   };
@@ -635,9 +646,9 @@ async function renderCurrentRoute() {
     default:
       renderPlaceholder({
         navKey: 'home',
-        title: 'Pagina nu a fost gasita',
-        subtitle: 'Adresa accesata nu exista',
-        message: 'Revino la pagina principala pentru a alege o categorie.',
+        title: 'Pagina nu a fost găsită',
+        subtitle: 'Adresa accesată nu există',
+        message: 'Revino la pagina principală pentru a alege o categorie.',
       });
       break;
   }
@@ -669,7 +680,41 @@ async function initSession() {
   updateHeaderUI();
 }
 
+// Zoom blocat. Ctrl+0 ramane liber, ca sa poata fi resetat un zoom deja salvat de browser.
+// Zoomul din meniul browserului nu poate fi blocat de o pagina.
+function blockZoom() {
+  window.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey) event.preventDefault();
+    },
+    { passive: false },
+  );
+  window.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && ['+', '-', '=', '_'].includes(event.key)) {
+      event.preventDefault();
+    }
+  });
+  document.addEventListener('gesturestart', (event) => event.preventDefault());
+}
+
+function initToTopButton() {
+  const button = document.getElementById('to-top-btn');
+  const update = () => {
+    button.hidden = window.scrollY < 400;
+  };
+  window.addEventListener('scroll', update, { passive: true });
+  button.addEventListener('click', () => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    appEl.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  });
+  update();
+}
+
 async function bootstrap() {
+  initToTopButton();
+  blockZoom();
   updateHeaderUI();
   await initSession();
   window.addEventListener('hashchange', renderCurrentRoute);

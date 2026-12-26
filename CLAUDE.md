@@ -41,4 +41,4 @@ There is no linter. `npm test` runs `node --test` on `tests/` (multi-category fi
 
 ## Conventions
 
-User-facing text, API error messages, code comments and commit messages are in Romanian, mostly without diacritics. Commits reference the ticket (`Fixes #8`).
+User-facing text and API error messages are in Romanian with diacritics; code comments and commit messages are mostly without them. Commits reference the ticket (`Fixes #8`).
