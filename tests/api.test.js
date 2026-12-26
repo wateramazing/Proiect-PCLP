@@ -8,9 +8,15 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'minimall-api-'));
 process.env.DB_PATH = path.join(dir, 'test.db');
 process.env.JWT_SECRET = 'secret-de-test';
 const app = require('../src/server');
-const { getDb } = require('../src/db');
+const { getDb, initDb } = require('../src/db');
+const mail = require('../src/mail');
 
 let server;
+const sent = []; // emailurile "trimise"; niciun test nu foloseste SMTP
+mail.sendMail = async (to, message) => {
+  sent.push({ to, ...message });
+};
+const lastToken = () => sent.at(-1).link.split('token=')[1];
 
 async function call(method, url, { body, token } = {}) {
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api${url}`, {
@@ -24,8 +30,14 @@ async function call(method, url, { body, token } = {}) {
   return { status: res.status, ...(await res.json()) };
 }
 
-const register = (email) =>
-  call('POST', '/auth/register', { body: { firstName: 'Ana', lastName: 'Pop', email, password: 'parola1' } });
+const register = (email, password = 'parola1') =>
+  call('POST', '/auth/register', { body: { firstName: 'Ana', lastName: 'Pop', email, password } });
+const verify = (token, password = 'parola1') => call('POST', '/auth/verify-email', { body: { token, password } });
+const login = (email, password = 'parola1') => call('POST', '/auth/login', { body: { email, password } });
+const createUser = async (email) => {
+  await register(email);
+  return verify(lastToken());
+};
 
 test.before(() => {
   getDb().exec(`
@@ -77,7 +89,8 @@ test('prima pagina: cea mai mare reducere din fiecare magazin', async () => {
 test('cont: validare, autentificare, delogare', async () => {
   assert.equal((await call('POST', '/auth/register', { body: { firstName: 'A', lastName: 'Pop', email: 'a@b.ro', password: 'parola1' } })).status, 400);
   assert.equal((await register('gresit')).status, 400);
-  assert.equal((await register('cont@test.ro')).status, 201);
+  assert.equal((await register('a@b.ro,victima@b.ro')).status, 400); // o adresa, nu o lista
+  assert.equal((await createUser('cont@test.ro')).status, 200);
   assert.equal((await register('CONT@test.ro')).status, 409);
 
   assert.equal((await call('GET', '/auth/me')).status, 401);
@@ -90,7 +103,7 @@ test('cont: validare, autentificare, delogare', async () => {
 });
 
 test('dupa 5 parole gresite contul se blocheaza temporar, inclusiv cu parola buna', async () => {
-  await register('blocat@test.ro');
+  await createUser('blocat@test.ro');
   const login = (password) => call('POST', '/auth/login', { body: { email: 'blocat@test.ro', password } });
   for (let i = 0; i < 5; i++) assert.equal((await login('gresita')).status, 401);
   assert.equal((await login('parola1')).status, 429);
@@ -98,7 +111,7 @@ test('dupa 5 parole gresite contul se blocheaza temporar, inclusiv cu parola bun
 });
 
 test('schimbarea parolei inchide sesiunile vechi, iar stergerea contului sterge si datele lui', async () => {
-  const { token: old, user } = await register('parola@test.ro');
+  const { token: old, user } = await createUser('parola@test.ro');
   const change = (currentPassword, newPassword, token = old) =>
     call('PATCH', '/auth/password', { token, body: { currentPassword, newPassword } });
   assert.equal((await change('gresita', 'parola2')).status, 403);
@@ -114,8 +127,84 @@ test('schimbarea parolei inchide sesiunile vechi, iar stergerea contului sterge 
   assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM favorite_items WHERE user_id = ?').get(user.id).n, 0);
 });
 
+test('contul nou se activeaza doar cu linkul din email si parola', async () => {
+  const created = await register('nou@test.ro');
+  assert.deepEqual([created.status, created.token, created.user], [201, undefined, undefined]);
+  const first = lastToken();
+  assert.equal(getDb().prepare('SELECT COUNT(*) AS n FROM email_tokens WHERE token_hash = ?').get(first).n, 0); // doar hash
+  assert.equal((await login('nou@test.ro', 'gresita')).status, 401);
+  assert.equal((await login('nou@test.ro')).status, 403);
+
+  assert.equal((await verify('inventat')).status, 400);
+  assert.equal((await verify(first, 'gresita')).status, 403);
+  assert.equal((await call('POST', '/auth/reset-password', { body: { token: first, newPassword: 'parola9' } })).status, 400);
+
+  // reinregistrarea inlocuieste contul neconfirmat, iar linkul vechi nu mai merge
+  assert.equal((await register('nou@test.ro', 'parola2')).status, 201);
+  assert.equal((await verify(first)).status, 400);
+  await call('POST', '/auth/resend-verification', { body: { email: 'nou@test.ro' } });
+  const token = lastToken();
+  getDb().exec('UPDATE email_tokens SET expires_at = expires_at - 86400000');
+  assert.equal((await verify(token, 'parola2')).status, 400);
+
+  await call('POST', '/auth/resend-verification', { body: { email: 'nou@test.ro' } });
+  const active = await verify(lastToken(), 'parola2');
+  assert.equal((await call('GET', '/auth/me', { token: active.token })).user.email, 'nou@test.ro');
+  assert.equal((await verify(lastToken(), 'parola2')).status, 400); // o singura folosire
+  assert.equal((await login('nou@test.ro', 'parola2')).status, 200);
+});
+
+test('resetarea parolei: raspuns neutru, link de unica folosinta, sesiuni inchise, limita de emailuri', async () => {
+  const { token: session } = await createUser('uitat@test.ro');
+  const forgot = (email) => call('POST', '/auth/forgot-password', { body: { email } });
+  const reset = (token, newPassword) => call('POST', '/auth/reset-password', { body: { token, newPassword } });
+
+  const before = sent.length;
+  const unknown = await forgot('necunoscut@test.ro');
+  assert.equal(sent.length, before);
+  assert.deepEqual(await forgot('UITAT@test.ro'), unknown);
+  assert.equal(sent.at(-1).to, 'uitat@test.ro');
+
+  const token = lastToken();
+  assert.equal((await verify(token)).status, 400); // linkul de resetare nu confirma contul
+  assert.equal((await reset(token, 'abc')).status, 400);
+  assert.equal((await reset(token, 'parola2')).status, 200);
+  assert.equal(sent.at(-1).subject, 'Parola a fost schimbată');
+  assert.equal((await reset(token, 'parola3')).status, 400);
+  assert.equal((await call('GET', '/auth/me', { token: session })).status, 401);
+  assert.equal((await login('uitat@test.ro')).status, 401);
+  assert.equal((await login('uitat@test.ro', 'parola2')).status, 200);
+
+  // 5 emailuri pe ora pentru o adresa, la fel si cand nu are cont
+  for (let i = 0; i < 4; i++) assert.equal((await forgot('necunoscut@test.ro')).status, 200);
+  assert.equal((await forgot('necunoscut@test.ro')).status, 429);
+});
+
+test('daca emailul nu pleaca, inregistrarea spune asta si poate fi reluata', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(mail, 'sendMail', async () => { throw new Error('SMTP oprit'); }, { times: 1 });
+  assert.equal((await register('smtp@test.ro')).status, 502);
+  assert.equal((await register('smtp@test.ro')).status, 201);
+});
+
+test('conturile create inainte de verificarea prin email raman active', () => {
+  const file = path.join(dir, 'vechi.db');
+  const { DatabaseSync } = require('node:sqlite');
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, username TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT);
+    INSERT INTO users (email, username, password_hash) VALUES ('vechi@test.ro', 'Vechi', 'x');`);
+  old.close();
+  const main = getDb();
+  const migrated = initDb(file);
+  assert.equal(migrated.prepare('SELECT email_verified FROM users').get().email_verified, 1);
+  migrated.close();
+  assert.ok(main.isOpen);
+  initDb(process.env.DB_PATH);
+  main.close();
+});
+
 test('oferta expirata ramane in cos si favorite, dar nu intra in total si nu mai poate fi adaugata', async () => {
-  const { token } = await register('cos@test.ro');
+  const { token } = await createUser('cos@test.ro');
   for (const productId of [1, 2]) await call('POST', '/cart', { token, body: { productId } });
   await call('POST', '/favorites/items', { token, body: { itemType: 'product', itemId: 2 } });
   getDb().exec("UPDATE products SET expired_at = datetime('now') WHERE id = 2");

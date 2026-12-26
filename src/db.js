@@ -30,6 +30,15 @@ function initSchema(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Linkurile trimise pe email. Se pastreaza doar hash-ul tokenului.
+    CREATE TABLE IF NOT EXISTS email_tokens (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      purpose TEXT NOT NULL CHECK (purpose IN ('verify', 'reset')),
+      expires_at INTEGER NOT NULL, -- milisecunde (Date.now)
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       slug TEXT NOT NULL UNIQUE,
@@ -151,8 +160,10 @@ function initSchema(db) {
 
 // expired_at: oferta a disparut din magazin, dar o pastram pentru favorite, cos si istoricul de pret
 // new_since: prima aparitie, NULL pentru produsele gasite la primul sync al magazinului
+// email_verified: implicit 1 pentru conturile create inainte de verificare; inregistrarea scrie explicit 0
 const ADDED_COLUMNS = [
   ['users', 'token_version', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'email_verified', 'INTEGER NOT NULL DEFAULT 1'],
   ['stores', 'synced_at', 'TEXT'],
   ['products', 'expired_at', 'TEXT'],
   ['products', 'new_since', 'TEXT'],

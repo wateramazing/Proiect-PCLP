@@ -1,6 +1,10 @@
 import {
   ApiError,
   register,
+  verifyEmail,
+  resendVerification,
+  forgotPassword,
+  resetPassword,
   updateProfile,
   login,
   logout,
@@ -186,9 +190,10 @@ function renderAvatarHtml(avatarData, fallbackInitial, extraClass, escapeHtml, s
 
 /* =========================================================
    #/cont — Account / Login / Register / Profile Edit
+   #/confirma-email, #/resetare-parola — linkurile din emailuri
    ========================================================= */
 
-export async function renderAccountPage(ctx) {
+export async function renderAccountPage(ctx, { action = '', query = '' } = {}) {
   const {
     appEl,
     state,
@@ -203,6 +208,14 @@ export async function renderAccountPage(ctx) {
   } = ctx;
 
   let activeTab = 'login';
+
+  // Inaintea verificarii sesiunii: linkul poate fi deschis si cand esti logat.
+  if (action) {
+    const token = new URLSearchParams(query).get('token') || '';
+    if (action === 'verify') renderVerifyForm(token);
+    else renderResetForm(token);
+    return;
+  }
 
   if (state.user) {
     const first = getUserFirstName(state.user);
@@ -574,6 +587,138 @@ export async function renderAccountPage(ctx) {
     });
   }
 
+  async function completeAuth(user, toastMessage) {
+    state.user = user;
+    try {
+      const cartData = await getCart();
+      state.cartCount = Number(cartData?.summary?.totalQuantity) || 0;
+    } catch {
+      state.cartCount = 0;
+    }
+    updateHeaderUI();
+    showToast(toastMessage);
+
+    // Daca un cont vechi nu are inca prenume/nume, duce direct in #/cont sa le completeze
+    if (!String(user?.first_name || '').trim() || !String(user?.last_name || '').trim()) {
+      renderLoggedInProfile(true);
+      return;
+    }
+
+    const target =
+      state.previousHash && state.previousHash !== '#/cont' ? state.previousHash : '#/';
+    window.location.hash = target;
+  }
+
+  // Pagina cu un singur formular, pentru pasii care trec prin email.
+  function renderAuthStep({ title, subtitle, formId, body, submitLabel }) {
+    document.title = `${title} — MiniMall Reduceri`;
+    appEl.innerHTML = `
+      <section class="page-header auth-page-header">
+        <a href="#/cont" class="back-link" id="auth-back-link">Autentificare</a>
+        <h1 class="page-title">${escapeHtml(title)}</h1>
+        <p class="page-subtitle">${escapeHtml(subtitle)}</p>
+      </section>
+      <div class="card auth-card">
+        <form id="${formId}" class="auth-form" novalidate>
+          <div class="form-alert form-alert-error" role="alert" hidden></div>
+          ${body}
+          <button type="submit" class="btn btn-primary btn-block">${escapeHtml(submitLabel)}</button>
+        </form>
+      </div>
+    `;
+    // Pasii deschisi din #/cont nu schimba adresa, deci linkul singur nu ar reafisa formularul.
+    document.getElementById('auth-back-link').addEventListener('click', (event) => {
+      if (window.location.hash !== '#/cont') return;
+      event.preventDefault();
+      activeTab = 'login';
+      renderAuthForms();
+    });
+    appEl.focus({ preventScroll: true });
+  }
+
+  function renderCheckEmail(email) {
+    renderAuthStep({
+      title: 'Verifică-ți emailul',
+      subtitle: `Deschide linkul de confirmare trimis la ${email} ca să îți activezi contul. Este valabil 24 de ore.`,
+      formId: 'resend-form',
+      body: '<p class="field-hint">Nu a ajuns? Caută și în Spam sau cere un link nou.</p>',
+      submitLabel: 'Trimite din nou',
+    });
+    bindPasswordAction('resend-form', async () => {
+      const data = await resendVerification(email);
+      showToast(data.message);
+    });
+  }
+
+  function renderVerifyForm(token) {
+    renderAuthStep({
+      title: 'Confirmă adresa de email',
+      subtitle: 'Introdu parola aleasă la înregistrare ca să activezi contul.',
+      formId: 'verify-form',
+      body: `
+        <div class="form-field">
+          <label for="verify-password">Parola</label>
+          <input type="password" id="verify-password" autocomplete="current-password" required />
+        </div>
+        <p class="field-hint">Dacă linkul a expirat, autentifică-te și îți putem trimite altul.</p>`,
+      submitLabel: 'Activează contul',
+    });
+    bindPasswordAction('verify-form', async () => {
+      const password = document.getElementById('verify-password').value;
+      if (!password) throw new Error('Introdu parola.');
+      const data = await verifyEmail(token, password);
+      if (!isCurrent()) return;
+      await completeAuth(data.user, 'Contul tău este activ. Bine ai venit!');
+    });
+  }
+
+  function renderForgotForm(email) {
+    renderAuthStep({
+      title: 'Ai uitat parola?',
+      subtitle: 'Îți trimitem pe email un link cu care alegi o parolă nouă.',
+      formId: 'forgot-form',
+      body: `
+        <div class="form-field">
+          <label for="forgot-email">Email</label>
+          <input type="email" id="forgot-email" autocomplete="email" required placeholder="nume@exemplu.ro" value="${escapeHtml(email)}" />
+        </div>
+        <p class="field-hint" id="forgot-status" role="status"></p>`,
+      submitLabel: 'Trimite linkul',
+    });
+    bindPasswordAction('forgot-form', async () => {
+      const statusEl = document.getElementById('forgot-status');
+      statusEl.textContent = '';
+      const value = document.getElementById('forgot-email').value.trim();
+      if (!validateEmail(value)) throw new Error('Introdu o adresă de email validă.');
+      const data = await forgotPassword(value);
+      statusEl.textContent = `${data.message} Este valabil 30 de minute. Caută și în Spam.`;
+    });
+  }
+
+  function renderResetForm(token) {
+    renderAuthStep({
+      title: 'Alege o parolă nouă',
+      subtitle: 'Vei fi delogat de pe toate dispozitivele.',
+      formId: 'reset-form',
+      body: `
+        <div class="form-field">
+          <label for="reset-password">Parola nouă</label>
+          <input type="password" id="reset-password" autocomplete="new-password" minlength="6" placeholder="Minim 6 caractere" required />
+        </div>`,
+      submitLabel: 'Salvează parola',
+    });
+    bindPasswordAction('reset-form', async () => {
+      const newPassword = document.getElementById('reset-password').value;
+      if (newPassword.length < 6) throw new Error('Parola nouă trebuie să aibă cel puțin 6 caractere.');
+      const data = await resetPassword(token, newPassword);
+      state.user = null;
+      state.cartCount = 0;
+      updateHeaderUI();
+      showToast(data.message);
+      if (isCurrent()) window.location.hash = '#/cont';
+    });
+  }
+
   function renderAuthForms() {
     const isLogin = activeTab === 'login';
     let registerAvatarData = null;
@@ -641,6 +786,7 @@ export async function renderAccountPage(ctx) {
                 <button type="submit" class="btn btn-primary btn-block" id="auth-submit-btn">
                   Autentificare
                 </button>
+                <button type="button" class="auth-link" id="forgot-password-btn">Ai uitat parola?</button>
               </form>
             `
             : `
@@ -764,30 +910,11 @@ export async function renderAccountPage(ctx) {
       errorEl.hidden = true;
     }
 
-    async function completeAuth(user, toastMessage) {
-      state.user = user;
-      try {
-        const cartData = await getCart();
-        state.cartCount = Number(cartData?.summary?.totalQuantity) || 0;
-      } catch {
-        state.cartCount = 0;
-      }
-      updateHeaderUI();
-      showToast(toastMessage);
-
-      // Daca un cont vechi nu are inca prenume/nume, duce direct in #/cont sa le completeze
-      if (!String(user?.first_name || '').trim() || !String(user?.last_name || '').trim()) {
-        renderLoggedInProfile(true);
-        return;
-      }
-
-      const target =
-        state.previousHash && state.previousHash !== '#/cont' ? state.previousHash : '#/';
-      window.location.hash = target;
-    }
-
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
+      document.getElementById('forgot-password-btn').addEventListener('click', () => {
+        renderForgotForm(document.getElementById('login-email').value.trim());
+      });
       loginForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         clearFormError();
@@ -819,6 +946,11 @@ export async function renderAccountPage(ctx) {
           );
         } catch (err) {
           if (!isCurrent()) return;
+          if (err instanceof ApiError && err.status === 403) {
+            showToast(err.message, { type: 'error' });
+            renderCheckEmail(email);
+            return;
+          }
           if (err instanceof ApiError && err.status === 401) {
             showFormError(err.message || 'Email sau parola incorecte.');
           } else {
@@ -870,12 +1002,9 @@ export async function renderAccountPage(ctx) {
           if (registerAvatarData) {
             payload.avatarData = registerAvatarData;
           }
-          const data = await register(payload);
+          await register(payload);
           if (!isCurrent()) return;
-          await completeAuth(
-            data.user,
-            `Cont creat cu succes! Bine ai venit, ${getUserFirstName(data.user) || firstName}.`,
-          );
+          renderCheckEmail(email);
         } catch (err) {
           if (!isCurrent()) return;
           if (err instanceof ApiError && err.status === 409) {

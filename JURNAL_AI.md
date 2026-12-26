@@ -35,3 +35,12 @@ Cum am folosit instrumentele de inteligență artificială la acest proiect. Câ
 - **Cum am verificat:** teste automate pe Node 22 și 26 și o parcurgere a site-ului în Chrome pe o copie a bazei de date.
 - **Ce am schimbat sau respins și de ce:** am respins coșul și favoritele fără cont. Motivul: De completat
 - **Ce am învățat:** De completat
+
+### 26.12.2026: confirmarea emailului și resetarea parolei
+
+- **Instrument:** Claude Code
+- **Ce am cerut:** verificare prin email la crearea contului și la resetarea parolei, sigură și cu interfața actualizată.
+- **Ce a făcut:** linkuri de unică folosință trimise prin SMTP (`nodemailer`), limită de emailuri, pagini noi în interfață, teste.
+- **Cum am verificat:** De completat
+- **Ce am schimbat sau respins și de ce:** De completat
+- **Ce am învățat:** De completat
