@@ -3,12 +3,15 @@ const nodemailer = require('nodemailer');
 // Adresa site-ului vine din configurare, niciodata din antetul Host: altfel un atacator ar putea
 // face ca linkul de resetare sa duca la site-ul lui.
 function getAppUrl() {
-  return (process.env.APP_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/+$/, '');
+  // RENDER_EXTERNAL_URL este setata de Render
+  return (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/+$/, '');
 }
 
 function assertMailConfig() {
   if (process.env.NODE_ENV !== 'production') return;
-  const missing = ['APP_URL', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'].filter((name) => !process.env[name]?.trim());
+  const required = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'];
+  if (!process.env.RENDER_EXTERNAL_URL) required.unshift('APP_URL');
+  const missing = required.filter((name) => !process.env[name]?.trim());
   if (missing.length > 0) {
     throw new Error(`Lipsesc variabile de mediu pentru email: ${missing.join(', ')}. Vezi .env.example.`);
   }
