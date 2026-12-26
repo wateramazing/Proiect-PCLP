@@ -1,14 +1,13 @@
 // Unele magazine refuza cererile venite din centre de date (ex. Render). Calculatorul de acasa
-// publica ce a descarcat pe ramura "catalog", iar serverul preia de acolo magazinele ramase goale.
+// publica ce a descarcat sub tag-ul "date-catalog", iar serverul preia de acolo magazinele ramase goale.
+// Tag si nu ramura: GitHub afiseaza "had recent pushes" pentru fiecare ramura actualizata.
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 
-const BRANCH = 'catalog';
+const TAG = 'date-catalog';
 const FILE = 'catalog.json';
-const DEFAULT_URL = `https://raw.githubusercontent.com/wateramazing/Proiect-PCLP/${BRANCH}/${FILE}`;
+const DEFAULT_URL = `https://raw.githubusercontent.com/wateramazing/Proiect-PCLP/refs/tags/${TAG}/${FILE}`;
 const TABLES = ['products', 'food_offers'];
-// Dupa atat timp preturile nu mai sunt de incredere
-const MAX_AGE_DAYS = 14;
 
 function exportCatalog(db) {
   const stores = {};
@@ -26,7 +25,8 @@ function exportCatalog(db) {
 }
 
 // Completeaza doar magazinele fara nicio oferta activa: ce a descarcat serverul singur ramane.
-function importCatalog(db, snapshot, now = Date.now()) {
+// Datele raman oricat de vechi ar fi; data lor apare pe site la "Actualizat".
+function importCatalog(db, snapshot) {
   const imported = [];
   // Numele coloanelor vin dintr-un fisier descarcat, deci sunt acceptate doar cele din tabel
   const columns = Object.fromEntries(TABLES.map((table) => [
@@ -36,8 +36,7 @@ function importCatalog(db, snapshot, now = Date.now()) {
 
   for (const [slug, entry] of Object.entries(snapshot.stores)) {
     const store = db.prepare('SELECT id FROM stores WHERE slug = ?').get(slug);
-    const age = now - Date.parse(`${String(entry.synced_at).replace(' ', 'T')}Z`);
-    if (!store || !(age < MAX_AGE_DAYS * 86400000)) continue;
+    if (!store) continue;
     const hasItems = TABLES.some((table) =>
       db.prepare(`SELECT 1 FROM ${table} WHERE store_id = ? AND expired_at IS NULL`).get(store.id));
     if (hasItems) continue;
@@ -63,14 +62,14 @@ function importCatalog(db, snapshot, now = Date.now()) {
   return imported;
 }
 
-// Scrie fisierul intr-un singur commit pe ramura "catalog", fara sa atinga fisierele de lucru.
-// Ramura este suprascrisa de fiecare data, ca istoricul sa nu creasca.
+// Scrie fisierul intr-un singur commit, fara sa atinga fisierele de lucru.
+// Tag-ul este mutat de fiecare data, ca istoricul sa nu creasca.
 function publishCatalog(db) {
   const git = (args, input) => execFileSync('git', args, { input, encoding: 'utf8' }).trim();
   const blob = git(['hash-object', '-w', '--stdin'], JSON.stringify(exportCatalog(db)));
   const tree = git(['mktree'], `100644 blob ${blob}\t${FILE}\n`);
   const commit = git(['commit-tree', tree, '-m', 'Catalog actualizat']);
-  git(['push', '--quiet', '--force', 'origin', `${commit}:refs/heads/${BRANCH}`]);
+  git(['push', '--quiet', '--force', 'origin', `${commit}:refs/tags/${TAG}`]);
 }
 
 async function main() {
@@ -83,7 +82,7 @@ async function main() {
 
   if (process.argv[2] === 'publish') {
     publishCatalog(db);
-    console.log(`Catalog publicat pe ramura ${BRANCH}.`);
+    console.log(`Catalog publicat sub tag-ul ${TAG}.`);
     return;
   }
   // import, implicit de pe GitHub; se poate da si un fisier local

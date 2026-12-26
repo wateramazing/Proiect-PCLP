@@ -7,7 +7,7 @@ const { initDb } = require('../src/db');
 const { ensureSyncColumns, registerStores } = require('../src/sync');
 const { exportCatalog, importCatalog } = require('../src/catalog-snapshot');
 
-test('catalog publicat: completeaza doar magazinele goale, cu date recente', (t) => {
+test('catalog publicat: completeaza doar magazinele goale, oricat de vechi ar fi datele', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'minimall-catalog-'));
   const open = (name) => {
     const db = initDb(path.join(dir, name));
@@ -28,12 +28,11 @@ test('catalog publicat: completeaza doar magazinele goale, cu date recente', (t)
   add(home, 'hm', 'de acasa');
   add(home, 'bershka', 'veche');
   add(server, 'hm', 'de pe server');
-  home.exec("UPDATE stores SET synced_at = '2026-12-26 06:00:00'; UPDATE stores SET synced_at = '2026-12-01 06:00:00' WHERE slug = 'bershka'");
+  home.exec("UPDATE stores SET synced_at = '2026-12-26 06:00:00'; UPDATE stores SET synced_at = '2025-01-01 06:00:00' WHERE slug = 'bershka'");
 
   const snapshot = JSON.parse(JSON.stringify(exportCatalog(home)));
-  const now = Date.parse('2026-12-27T00:00:00Z');
-  assert.deepEqual(importCatalog(server, snapshot, now), ['zara']);
-  assert.deepEqual(server.prepare('SELECT name FROM products ORDER BY name').all().map((r) => r.name), ['de pe server', 'rochie']);
+  assert.deepEqual(importCatalog(server, snapshot).sort(), ['bershka', 'zara']);
+  assert.deepEqual(server.prepare('SELECT name FROM products ORDER BY name').all().map((r) => r.name), ['de pe server', 'rochie', 'veche']);
   assert.equal(server.prepare("SELECT synced_at FROM stores WHERE slug = 'zara'").get().synced_at, '2026-12-26 06:00:00');
-  assert.deepEqual(importCatalog(server, snapshot, now), []);
+  assert.deepEqual(importCatalog(server, snapshot), []);
 });
