@@ -1,0 +1,25 @@
+name: Actualizare zilnica
+
+# Republica aplicatia pe Render, ca sa descarce reducerile din ziua respectiva.
+# Are nevoie de secretul RENDER_DEPLOY_HOOK (Render > Settings > Deploy Hook).
+on:
+  schedule:
+    - cron: '0 5 * * *' # 05:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  republicare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+    steps:
+      - name: Cere o publicare noua
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK nu este setat, nu fac nimic."
+            exit 0
+          fi
+          curl --fail --silent --show-error --request POST "$HOOK" > /dev/null

@@ -1,0 +1,34 @@
+# Configuratia pentru Render, plan gratuit (New > Blueprint).
+# Planul gratuit nu are disc persistent: catalogul se descarca la fiecare publicare,
+# iar conturile, favoritele si cosul se pierd la repornire.
+services:
+  - type: web
+    name: minimall-reduceri
+    runtime: node
+    plan: free
+    region: frankfurt
+    # Un magazin care nu raspunde nu trebuie sa opreasca publicarea
+    buildCommand: npm ci && (npm run sync || echo "Unele magazine nu au raspuns")
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: ./date/minimall.db
+      - key: JWT_SECRET
+        generateValue: true
+      # Completate in panoul Render, nu in Git
+      - key: SMTP_HOST
+        sync: false
+      # Porturile 465 si 587 sunt blocate pe planul gratuit
+      - key: SMTP_PORT
+        value: "2525"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false

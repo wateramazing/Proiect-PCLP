@@ -300,6 +300,14 @@ function parseRoute() {
     return { name: 'account' };
   }
 
+  // linkurile din emailuri
+  if (cleanPath === '/confirma-email') {
+    return { name: 'account', action: 'verify', query };
+  }
+  if (cleanPath === '/resetare-parola') {
+    return { name: 'account', action: 'reset', query };
+  }
+
   return { name: 'notfound' };
 }
 
@@ -695,7 +703,7 @@ async function renderCurrentRoute() {
       break;
     case 'account':
       updateActiveNav('account');
-      await renderAccountPage(pageCtx);
+      await renderAccountPage(pageCtx, route);
       break;
     default:
       renderPlaceholder({

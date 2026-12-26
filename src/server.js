@@ -8,6 +8,7 @@ const authRouter = require('./routes/auth');
 const favoritesRouter = require('./routes/favorites');
 const cartRouter = require('./routes/cart');
 const { getJwtSecret } = require('./middleware/auth');
+const { assertMailConfig } = require('./mail');
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -51,6 +52,7 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
   getJwtSecret();
+  assertMailConfig();
   app.listen(PORT, () => {
     console.log(`Server MiniMall Reduceri pornit pe http://localhost:${PORT}`);
     console.log(`Baza de date SQLite: ${resolveDbPath()}`);

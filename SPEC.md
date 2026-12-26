@@ -35,9 +35,9 @@ Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofer
 - [facut] „Cele mai mari reduceri”, produse noi azi, ora actualizarii si istoric de pret.
 - [facut] Ofertele expirate raman marcate la favorite si in cos.
 - [facut] Schimbarea parolei, stergerea contului si limita la incercarile de autentificare.
+- [facut] Confirmarea adresei de email la inregistrare si resetarea parolei prin email.
 - [poate] Selectare mall specific / filtru pe oras.
 - [poate] Notificari pentru reduceri mari la magazinele favorite.
-- [poate] Resetare parola prin email.
 
 ## Date
 - **Etapa 1 (v1 – demo):** Produsele pentru Haine, Tehnologie si Cosmetice sunt preluate initial din API-ul public **DummyJSON** (inclusiv URL-urile imaginilor demonstrative), convertite in **RON** la un curs fix documentat si salvate local in baza de date printr-un script de populare (seed). Ofertele din categoria Mancare sunt date demonstrative realiste create in acelasi script de populare.
@@ -52,6 +52,7 @@ Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofer
 
 ## Securitate si confidentialitate
 - Parolele utilizatorilor sunt salvate exclusiv ca hash criptografic (niciodata in text clar).
+- Linkurile din emailuri au tokenuri aleatorii, cu expirare si de unica folosinta; in baza de date se pastreaza doar hash-ul lor.
 - Cheile secrete (ex. cheia pentru sesiuni/tokenuri JWT) se pastreaza doar in fisierul `.env` (ignorat de Git) sau in variabilele de mediu ale serverului.
 - Nu se colecteaza date personale inutile (fara adresa, telefon sau date bancare).
 
