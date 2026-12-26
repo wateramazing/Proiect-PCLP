@@ -72,7 +72,15 @@ Limitele planului gratuit:
 
 - Nu are disc persistent. **Conturile, favoritele, coșul și istoricul de preț se pierd** la fiecare repornire sau publicare, iar catalogul revine la cel descărcat la ultima publicare.
 - Serverul adoarme după 15 minute fără vizitatori. Prima pagină se încarcă apoi în aproximativ un minut, iar linkul de confirmare trebuie deschis înainte de repornire.
-- Unele magazine pot refuza cererile venite din centre de date. Acelea apar fără produse.
+- Unele magazine (Zara, Bershka, Pull&Bear, Stradivarius, Massimo Dutti, Office Shoes, Douglas, Yves Rocher) refuză cererile venite de la Render. Pentru ele vezi mai jos.
+
+### Magazinele care refuză serverul
+
+Un calculator de acasă descarcă reducerile și le publică pe ramura `catalog`, iar Render le preia la publicare pentru magazinele pe care nu le-a putut citi.
+
+1. Pe acel calculator, pune `CATALOG_PUBLISH=1` în `.env`. Trebuie să poată face `git push` fără să ceară parola.
+2. Programează `npm run sync` zilnic (vezi mai sus). Republicarea de pe Render este la 07:00 UTC, deci după.
+3. Dacă acel calculator stă închis mai mult de 7 zile, magazinele respective apar fără produse.
 
 Pentru o publicare care păstrează datele este nevoie de un disc persistent: `DB_PATH` pe acel disc, `APP_URL` cu adresa https și `npm run sync` programat zilnic pe același server.
 

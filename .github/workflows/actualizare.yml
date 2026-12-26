@@ -4,7 +4,7 @@ name: Actualizare zilnica
 # Are nevoie de secretul RENDER_DEPLOY_HOOK (Render > Settings > Deploy Hook).
 on:
   schedule:
-    - cron: '0 5 * * *' # 05:00 UTC
+    - cron: '0 7 * * *' # 07:00 UTC, dupa sincronizarea de acasa (08:00)
   workflow_dispatch:
 
 permissions: {}

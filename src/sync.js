@@ -2596,6 +2596,17 @@ async function main() {
   }));
   purgeExpired(db);
 
+  // Doar pe calculatorul de acasa (CATALOG_PUBLISH=1 in .env)
+  if (process.env.CATALOG_PUBLISH === '1') {
+    try {
+      require('./catalog-snapshot').publishCatalog(db);
+      console.log('Catalog publicat pentru site.');
+    } catch (err) {
+      console.error('[EROARE CATALOG]', err.message);
+      process.exitCode = 1;
+    }
+  }
+
   console.log('Sincronizare terminata.' + (failed.length ? ' Neactualizate (au ramas datele vechi): ' + failed.join(', ') : ''));
   if (failed.length) process.exitCode = 1;
 }
