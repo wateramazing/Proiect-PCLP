@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { fold } = require('./text');
 
 const DEFAULT_DB_PATH = './date/minimall.db';
 
@@ -16,6 +17,7 @@ function resolveDbPath(customPath) {
 function initSchema(db) {
   db.exec(`
     PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000; -- sync-ul zilnic scrie in timp ce serverul ruleaza
 
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,6 +72,8 @@ function initSchema(db) {
       discount_percent INTEGER CHECK (discount_percent IS NULL OR discount_percent BETWEEN 0 AND 100),
       expires_at TEXT,
       offer_url TEXT,
+      old_price REAL,
+      image_url TEXT,
       is_demo INTEGER NOT NULL DEFAULT 1 CHECK (is_demo IN (0, 1)),
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (store_id) REFERENCES stores(id) ON DELETE CASCADE
@@ -132,10 +136,35 @@ function initSchema(db) {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_cart_items_user_food_offer
       ON cart_items(user_id, food_offer_id)
       WHERE food_offer_id IS NOT NULL;
+
+    -- Un rand doar cand pretul se schimba fata de ultimul salvat.
+    CREATE TABLE IF NOT EXISTS price_history (
+      product_id INTEGER NOT NULL,
+      day TEXT NOT NULL,
+      old_price REAL NOT NULL,
+      new_price REAL NOT NULL,
+      PRIMARY KEY (product_id, day),
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    );
   `);
 }
 
+// expired_at: oferta a disparut din magazin, dar o pastram pentru favorite, cos si istoricul de pret
+// new_since: prima aparitie, NULL pentru produsele gasite la primul sync al magazinului
+const ADDED_COLUMNS = [
+  ['users', 'token_version', 'INTEGER NOT NULL DEFAULT 0'],
+  ['stores', 'synced_at', 'TEXT'],
+  ['products', 'expired_at', 'TEXT'],
+  ['products', 'new_since', 'TEXT'],
+  ['food_offers', 'expired_at', 'TEXT'],
+];
+
 function migrateSchema(db) {
+  for (const [table, column, type] of ADDED_COLUMNS) {
+    const exists = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+    if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type};`);
+  }
+
   const columns = db.prepare('PRAGMA table_info(users)').all();
   const names = new Set(columns.map((c) => c.name));
 
@@ -148,6 +177,14 @@ function migrateSchema(db) {
   if (!names.has('avatar_data')) {
     db.exec('ALTER TABLE users ADD COLUMN avatar_data TEXT;');
   }
+
+  const offerNames = new Set(db.prepare('PRAGMA table_info(food_offers)').all().map((c) => c.name));
+  if (!offerNames.has('old_price')) {
+    db.exec('ALTER TABLE food_offers ADD COLUMN old_price REAL;');
+  }
+  if (!offerNames.has('image_url')) {
+    db.exec('ALTER TABLE food_offers ADD COLUMN image_url TEXT;');
+  }
 }
 
 function initDb(customPath) {
@@ -157,6 +194,7 @@ function initDb(customPath) {
   const db = new DatabaseSync(dbPath);
   initSchema(db);
   migrateSchema(db);
+  db.function('fold', { deterministic: true }, fold);
   dbInstance = db;
   return db;
 }

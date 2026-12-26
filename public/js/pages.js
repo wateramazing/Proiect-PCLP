@@ -4,6 +4,8 @@ import {
   updateProfile,
   login,
   logout,
+  changePassword,
+  deleteAccount,
   getCart,
   addToCart,
   updateCartItem,
@@ -16,7 +18,7 @@ import {
 } from './api.js';
 
 const ronFormatter = new Intl.NumberFormat('ro-RO', {
-  minimumFractionDigits: 0,
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
@@ -123,7 +125,7 @@ function renderAuthRequiredState(title, subtitle, message, escapeHtml) {
       ${subtitle ? `<p class="page-subtitle">${escapeHtml(subtitle)}</p>` : ''}
     </section>
     <div class="state-box">
-      <h2 class="state-title">Autentificare necesara</h2>
+      <h2 class="state-title">Autentificare necesară</h2>
       <p class="state-text">${escapeHtml(message)}</p>
       <a href="#/cont" class="btn btn-primary">Mergi la Cont</a>
     </div>
@@ -168,7 +170,7 @@ function resizeImageToDataUrl(file, size = 180) {
     };
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error('Fisierul ales nu este o imagine valida.'));
+      reject(new Error('Fișierul ales nu este o imagine validă.'));
     };
     img.src = objectUrl;
   });
@@ -200,6 +202,8 @@ export async function renderAccountPage(ctx) {
     safeAvatarDataUrl,
   } = ctx;
 
+  let activeTab = 'login';
+
   if (state.user) {
     const first = getUserFirstName(state.user);
     document.title = first ? `Cont: ${first} — MiniMall Reduceri` : 'Cont — MiniMall Reduceri';
@@ -208,7 +212,6 @@ export async function renderAccountPage(ctx) {
   }
 
   document.title = 'Cont — MiniMall Reduceri';
-  let activeTab = 'login';
   renderAuthForms();
 
   function bindAvatarPicker({ inputId, previewId, removeBtnId, onChange, getInitial }) {
@@ -241,7 +244,7 @@ export async function renderAccountPage(ctx) {
         drawPreview(resized);
         onChange(resized);
       } catch (err) {
-        showToast(err?.message || 'Nu am putut incarca poza.', { type: 'error' });
+        showToast(err?.message || 'Nu am putut încărca poza.', { type: 'error' });
         inputEl.value = '';
       }
     });
@@ -257,7 +260,7 @@ export async function renderAccountPage(ctx) {
     const user = state.user;
     const firstName = String(user.first_name || '').trim();
     const lastName = String(user.last_name || '').trim();
-    const fullName = getUserFullName(user) || 'Completeaza-ti numele';
+    const fullName = getUserFullName(user) || 'Completează-ți numele';
     const createdAtText = formatDateRo(user.created_at) || '—';
     const initial = (firstName || user.email || 'U').slice(0, 1).toUpperCase();
     const needsProfileSetup = !firstName || !lastName;
@@ -268,7 +271,7 @@ export async function renderAccountPage(ctx) {
       <section class="page-header">
         <a href="#/" class="back-link">Categorii</a>
         <h1 class="page-title">Contul meu</h1>
-        <p class="page-subtitle">Gestioneaza profilul, poza de profil si accesul rapid la favorite si cos.</p>
+        <p class="page-subtitle">Gestionează profilul, poza de profil și accesul rapid la favorite și coș.</p>
       </section>
       <div class="card profile-card">
         <div class="profile-header">
@@ -300,37 +303,42 @@ export async function renderAccountPage(ctx) {
 
         <div class="profile-actions">
           <button type="button" class="btn btn-primary" id="toggle-edit-profile-btn">
-            ${isEditing ? 'Ascunde editarea' : 'Editeaza profilul'}
+            ${isEditing ? 'Ascunde editarea' : 'Editează profilul'}
           </button>
           <a href="#/favorite" class="btn">Favorite</a>
-          <a href="#/cos" class="btn">Cos (${escapeHtml(state.cartCount)})</a>
+          <a href="#/cos" class="btn">Coș (${escapeHtml(state.cartCount)})</a>
           <button type="button" class="btn btn-danger-outline" id="logout-btn">Delogare</button>
         </div>
 
         <section id="profile-edit-section" class="profile-edit-section" ${isEditing ? '' : 'hidden'}>
-          <h3 class="profile-edit-title">${needsProfileSetup ? 'Completeaza-ti numele si poza' : 'Editeaza profilul'}</h3>
+          <h3 class="profile-edit-title">${needsProfileSetup ? 'Completează-ți numele și poza' : 'Editează profilul'}</h3>
           <div id="profile-error" class="form-alert form-alert-error" role="alert" hidden></div>
           <form id="profile-form" class="auth-form" novalidate>
             <div class="avatar-picker">
-              <div id="edit-avatar-preview" class="profile-avatar avatar-picker-preview">
-                ${
-                  safeAvatarDataUrl(user.avatar_data)
-                    ? `<img src="${escapeHtml(safeAvatarDataUrl(user.avatar_data))}" alt="Poza de profil" class="profile-avatar-img" />`
-                    : escapeHtml(initial)
-                }
-              </div>
+              <input type="file" id="edit-avatar-input" class="sr-only avatar-input" accept="image/jpeg,image/png,image/webp" />
+              <label for="edit-avatar-input" class="avatar-upload" title="Alege poza de profil">
+                <span class="sr-only">Alege poza de profil</span>
+                <span id="edit-avatar-preview" class="profile-avatar avatar-picker-preview" aria-hidden="true">
+                  ${
+                    safeAvatarDataUrl(user.avatar_data)
+                      ? `<img src="${escapeHtml(safeAvatarDataUrl(user.avatar_data))}" alt="" class="profile-avatar-img" />`
+                      : escapeHtml(initial)
+                  }
+                </span>
+                <span class="avatar-upload-badge" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    </span>
+              </label>
               <div class="avatar-picker-controls">
-                <label for="edit-avatar-input" class="btn btn-sm avatar-upload-label">Alege poza</label>
-                <input type="file" id="edit-avatar-input" accept="image/jpeg,image/png,image/webp" hidden />
                 <button
                   type="button"
                   id="edit-avatar-remove"
                   class="btn btn-sm btn-danger-outline"
                   ${safeAvatarDataUrl(user.avatar_data) ? '' : 'hidden'}
                 >
-                  Sterge poza
+                  Șterge poza
                 </button>
-                <p class="field-hint">JPG, PNG sau WebP (se redimensioneaza automat).</p>
+                <p class="field-hint">Apasă pe cerc pentru a alege poza. JPG, PNG sau WebP (se redimensionează automat).</p>
               </div>
             </div>
 
@@ -365,9 +373,40 @@ export async function renderAccountPage(ctx) {
               </div>
             </div>
 
-            <button type="submit" class="btn btn-primary" id="save-profile-btn">Salveaza modificarile</button>
+            <button type="submit" class="btn btn-primary" id="save-profile-btn">Salvează modificările</button>
           </form>
         </section>
+
+        <details class="profile-security">
+          <summary>Schimbă parola</summary>
+          <form id="password-form" class="auth-form" novalidate>
+            <div class="form-alert form-alert-error" role="alert" hidden></div>
+            <input type="email" autocomplete="username" value="${escapeHtml(user.email)}" hidden />
+            <div class="form-field">
+              <label for="current-password">Parola actuală</label>
+              <input type="password" id="current-password" autocomplete="current-password" required />
+            </div>
+            <div class="form-field">
+              <label for="new-password">Parola nouă</label>
+              <input type="password" id="new-password" autocomplete="new-password" minlength="6" placeholder="Minim 6 caractere" required />
+            </div>
+            <p class="field-hint">Vei rămâne conectat aici, dar vei fi delogat de pe celelalte dispozitive.</p>
+            <button type="submit" class="btn btn-primary">Schimbă parola</button>
+          </form>
+        </details>
+
+        <details class="profile-security">
+          <summary>Șterge contul</summary>
+          <form id="delete-account-form" class="auth-form" novalidate>
+            <div class="form-alert form-alert-error" role="alert" hidden></div>
+            <p class="field-hint">Se șterg definitiv contul, favoritele și coșul. Acțiunea nu poate fi anulată.</p>
+            <div class="form-field">
+              <label for="delete-password">Confirmă cu parola</label>
+              <input type="password" id="delete-password" autocomplete="current-password" required />
+            </div>
+            <button type="submit" class="btn btn-danger-outline">Șterge contul definitiv</button>
+          </form>
+        </details>
       </div>
     `;
 
@@ -377,7 +416,7 @@ export async function renderAccountPage(ctx) {
       if (!editSection) return;
       const nextHidden = !editSection.hidden;
       editSection.hidden = nextHidden;
-      toggleBtn.textContent = nextHidden ? 'Editeaza profilul' : 'Ascunde editarea';
+      toggleBtn.textContent = nextHidden ? 'Editează profilul' : 'Ascunde editarea';
     });
 
     bindAvatarPicker({
@@ -410,14 +449,14 @@ export async function renderAccountPage(ctx) {
 
       if (nextFirst.length < 2) {
         if (profileErrorEl) {
-          profileErrorEl.textContent = 'Prenumele trebuie sa aiba cel putin 2 caractere.';
+          profileErrorEl.textContent = 'Prenumele trebuie să aibă cel puțin 2 caractere.';
           profileErrorEl.hidden = false;
         }
         return;
       }
       if (nextLast.length < 2) {
         if (profileErrorEl) {
-          profileErrorEl.textContent = 'Numele trebuie sa aiba cel putin 2 caractere.';
+          profileErrorEl.textContent = 'Numele trebuie să aibă cel puțin 2 caractere.';
           profileErrorEl.hidden = false;
         }
         return;
@@ -430,7 +469,7 @@ export async function renderAccountPage(ctx) {
 
       if (saveBtn) {
         saveBtn.disabled = true;
-        saveBtn.textContent = 'Se salveaza...';
+        saveBtn.textContent = 'Se salvează...';
       }
 
       try {
@@ -454,15 +493,36 @@ export async function renderAccountPage(ctx) {
         }
         if (saveBtn) {
           saveBtn.disabled = false;
-          saveBtn.textContent = 'Salveaza modificarile';
+          saveBtn.textContent = 'Salvează modificările';
         }
       }
+    });
+
+    bindPasswordAction('password-form', async (form) => {
+      const newPassword = document.getElementById('new-password').value;
+      if (newPassword.length < 6) throw new Error('Parola nouă trebuie să aibă cel puțin 6 caractere.');
+      await changePassword(document.getElementById('current-password').value, newPassword);
+      form.reset();
+      form.closest('details').open = false;
+      showToast('Parola a fost schimbată.');
+    });
+
+    bindPasswordAction('delete-account-form', async () => {
+      const password = document.getElementById('delete-password').value;
+      if (!password) throw new Error('Introdu parola pentru confirmare.');
+      if (!window.confirm('Sigur vrei să ștergi contul definitiv?')) return;
+      await deleteAccount(password);
+      state.user = null;
+      state.cartCount = 0;
+      updateHeaderUI();
+      showToast('Contul a fost șters.');
+      window.location.hash = '#/';
     });
 
     const logoutBtn = document.getElementById('logout-btn');
     logoutBtn?.addEventListener('click', async () => {
       logoutBtn.disabled = true;
-      logoutBtn.textContent = 'Se delogheaza...';
+      logoutBtn.textContent = 'Se deloghează...';
       try {
         await logout();
         if (!isCurrent()) return;
@@ -489,6 +549,31 @@ export async function renderAccountPage(ctx) {
     });
   }
 
+  function bindPasswordAction(formId, action) {
+    const form = document.getElementById(formId);
+    const errorEl = form.querySelector('[role="alert"]');
+    const submitBtn = form.querySelector('[type="submit"]');
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorEl.hidden = true;
+      submitBtn.disabled = true;
+      try {
+        await action(form);
+      } catch (err) {
+        if (!isCurrent()) return;
+        if (err instanceof ApiError && err.status === 401) {
+          handleUnauthorized();
+          renderAuthForms();
+          return;
+        }
+        errorEl.textContent = err?.message || 'A apărut o eroare. Încearcă din nou.';
+        errorEl.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  }
+
   function renderAuthForms() {
     const isLogin = activeTab === 'login';
     let registerAvatarData = null;
@@ -496,15 +581,15 @@ export async function renderAccountPage(ctx) {
     appEl.innerHTML = `
       <section class="page-header auth-page-header">
         <a href="#/" class="back-link">Categorii</a>
-        <h1 class="page-title">${isLogin ? 'Autentificare' : 'Creeaza cont'}</h1>
+        <h1 class="page-title">${isLogin ? 'Autentificare' : 'Creează cont'}</h1>
         <p class="page-subtitle">${
           isLogin
-            ? 'Intra in cont pentru a salva favorite si produse in cos.'
-            : 'Creeaza un cont cu prenumele, numele si optional o poza de profil.'
+            ? 'Intră în cont pentru a salva favorite și produse în coș.'
+            : 'Creează un cont cu prenumele, numele și opțional o poză de profil.'
         }</p>
       </section>
       <div class="card auth-card">
-        <div class="auth-tabs" role="tablist" aria-label="Optiuni cont">
+        <div class="auth-tabs" role="tablist" aria-label="Opțiuni cont">
           <button
             type="button"
             role="tab"
@@ -521,7 +606,7 @@ export async function renderAccountPage(ctx) {
             class="auth-tab${!isLogin ? ' is-active' : ''}"
             aria-selected="${!isLogin ? 'true' : 'false'}"
           >
-            Creeaza cont
+            Creează cont
           </button>
         </div>
 
@@ -561,12 +646,17 @@ export async function renderAccountPage(ctx) {
             : `
               <form id="register-form" class="auth-form" novalidate>
                 <div class="avatar-picker">
-                  <div id="register-avatar-preview" class="profile-avatar avatar-picker-preview" aria-hidden="true">?</div>
+                  <input type="file" id="register-avatar-input" class="sr-only avatar-input" accept="image/jpeg,image/png,image/webp" />
+              <label for="register-avatar-input" class="avatar-upload" title="Alege poza de profil">
+                <span class="sr-only">Alege poza de profil</span>
+                <span id="register-avatar-preview" class="profile-avatar avatar-picker-preview" aria-hidden="true">?</span>
+                <span class="avatar-upload-badge" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    </span>
+              </label>
                   <div class="avatar-picker-controls">
-                    <label for="register-avatar-input" class="btn btn-sm avatar-upload-label">Poza de profil (optional)</label>
-                    <input type="file" id="register-avatar-input" accept="image/jpeg,image/png,image/webp" hidden />
-                    <button type="button" id="register-avatar-remove" class="btn btn-sm btn-danger-outline" hidden>Sterge</button>
-                    <p class="field-hint">JPG, PNG sau WebP.</p>
+                    <button type="button" id="register-avatar-remove" class="btn btn-sm btn-danger-outline" hidden>Șterge</button>
+                    <p class="field-hint">Apasă pe cerc pentru a alege o poză de profil (opțional). JPG, PNG sau WebP.</p>
                   </div>
                 </div>
                 <div class="form-row-2col">
@@ -621,7 +711,7 @@ export async function renderAccountPage(ctx) {
                   />
                 </div>
                 <button type="submit" class="btn btn-primary btn-block" id="auth-submit-btn">
-                  Creeaza cont
+                  Creează cont
                 </button>
               </form>
             `
@@ -706,7 +796,7 @@ export async function renderAccountPage(ctx) {
         const password = String(document.getElementById('login-password')?.value || '');
 
         if (!email || !validateEmail(email)) {
-          showFormError('Introdu o adresa de email valida.');
+          showFormError('Introdu o adresă de email validă.');
           return;
         }
         if (!password) {
@@ -716,7 +806,7 @@ export async function renderAccountPage(ctx) {
 
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = 'Se autentifica...';
+          submitBtn.textContent = 'Se autentifică...';
         }
 
         try {
@@ -725,7 +815,7 @@ export async function renderAccountPage(ctx) {
           const greetingName = getUserFirstName(data.user);
           await completeAuth(
             data.user,
-            greetingName ? `Bine ai revenit, ${greetingName}!` : 'Autentificare reusita!',
+            greetingName ? `Bine ai revenit, ${greetingName}!` : 'Autentificare reușită!',
           );
         } catch (err) {
           if (!isCurrent()) return;
@@ -754,25 +844,25 @@ export async function renderAccountPage(ctx) {
         const password = String(document.getElementById('register-password')?.value || '');
 
         if (firstName.length < 2) {
-          showFormError('Prenumele trebuie sa aiba cel putin 2 caractere.');
+          showFormError('Prenumele trebuie să aibă cel puțin 2 caractere.');
           return;
         }
         if (lastName.length < 2) {
-          showFormError('Numele trebuie sa aiba cel putin 2 caractere.');
+          showFormError('Numele trebuie să aibă cel puțin 2 caractere.');
           return;
         }
         if (!email || !validateEmail(email)) {
-          showFormError('Introdu o adresa de email valida.');
+          showFormError('Introdu o adresă de email validă.');
           return;
         }
         if (password.length < 6) {
-          showFormError('Parola trebuie sa aiba cel putin 6 caractere.');
+          showFormError('Parola trebuie să aibă cel puțin 6 caractere.');
           return;
         }
 
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = 'Se creeaza contul...';
+          submitBtn.textContent = 'Se creează contul...';
         }
 
         try {
@@ -789,13 +879,13 @@ export async function renderAccountPage(ctx) {
         } catch (err) {
           if (!isCurrent()) return;
           if (err instanceof ApiError && err.status === 409) {
-            showFormError(err.message || 'Exista deja un cont cu acest email.');
+            showFormError(err.message || 'Există deja un cont cu acest email.');
           } else {
-            showFormError(err?.message || 'Nu am putut crea contul. Verifica datele introduse.');
+            showFormError(err?.message || 'Nu am putut crea contul. Verifică datele introduse.');
           }
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Creeaza cont';
+            submitBtn.textContent = 'Creează cont';
           }
         }
       });
@@ -828,8 +918,8 @@ export async function renderFavoritesPage(ctx) {
   if (!state.user) {
     appEl.innerHTML = renderAuthRequiredState(
       'Favorite',
-      'Magazinele, produsele si ofertele tale salvate',
-      'Conecteaza-te pentru a vedea si gestiona lista ta de favorite.',
+      'Magazinele, produsele și ofertele tale salvate',
+      'Conectează-te pentru a vedea și gestiona lista ta de favorite.',
       escapeHtml,
     );
     return;
@@ -839,10 +929,10 @@ export async function renderFavoritesPage(ctx) {
     <section class="page-header">
       <a href="#/" class="back-link">Categorii</a>
       <h1 class="page-title">Favorite</h1>
-      <p class="page-subtitle" id="favorites-subtitle">Se incarca lista ta de favorite...</p>
+      <p class="page-subtitle" id="favorites-subtitle">Se încarcă lista ta de favorite...</p>
     </section>
     <div id="favorites-content">
-      <div class="stores-grid" aria-busy="true" aria-label="Se incarca">
+      <div class="stores-grid" aria-busy="true" aria-label="Se încarcă">
         <div class="skeleton-store-card"></div>
         <div class="skeleton-store-card"></div>
         <div class="skeleton-store-card"></div>
@@ -868,8 +958,8 @@ export async function renderFavoritesPage(ctx) {
         handleUnauthorized();
         appEl.innerHTML = renderAuthRequiredState(
           'Favorite',
-          'Magazinele, produsele si ofertele tale salvate',
-          'Sesiunea a expirat. Conecteaza-te din nou pentru a vedea favoritele.',
+          'Magazinele, produsele și ofertele tale salvate',
+          'Sesiunea a expirat. Conectează-te din nou pentru a vedea favoritele.',
           escapeHtml,
         );
         return;
@@ -879,8 +969,8 @@ export async function renderFavoritesPage(ctx) {
       const contentEl = document.getElementById('favorites-content');
       if (contentEl) {
         contentEl.innerHTML = renderErrorBox({
-          message: err?.message || 'A aparut o eroare la incarcarea favoritelor.',
-          retryLabel: 'Reincearca',
+          message: err?.message || 'A apărut o eroare la încărcarea favoritelor.',
+          retryLabel: 'Reîncearcă',
         });
         document.getElementById('retry-btn')?.addEventListener('click', () => renderFavoritesPage(ctx));
       }
@@ -896,16 +986,16 @@ export async function renderFavoritesPage(ctx) {
     if (subtitleEl) {
       subtitleEl.textContent =
         totalCount === 0
-          ? 'Nu ai salvat inca nimic la favorite'
-          : `${favStores.length} magazine · ${favProducts.length} produse · ${favFoodOffers.length} oferte mancare`;
+          ? 'Nu ai salvat încă nimic la favorite'
+          : `${favStores.length} magazine · ${favProducts.length} produse · ${favFoodOffers.length} oferte mâncare`;
     }
 
     if (totalCount === 0) {
       contentEl.innerHTML = `
         <div class="state-box">
-          <h2 class="state-title">Lista de favorite este goala</h2>
-          <p class="state-text">Salveaza magazinele, produsele si ofertele preferate pentru a le regasi rapid aici.</p>
-          <a href="#/" class="btn btn-primary">Descopera categorii</a>
+          <h2 class="state-title">Lista de favorite este goală</h2>
+          <p class="state-text">Salvează magazinele, produsele și ofertele preferate pentru a le regăsi rapid aici.</p>
+          <a href="#/" class="btn btn-primary">Descoperă categorii</a>
         </div>
       `;
       return;
@@ -977,7 +1067,7 @@ export async function renderFavoritesPage(ctx) {
                   const newPriceText = formatRon(item.new_price);
 
                   return `
-                    <article class="card product-card">
+                    <article class="card product-card${item.category_slug === 'haine' ? ' is-clothing' : ''}${item.expired_at ? ' is-expired' : ''}">
                       <div class="product-media">
                         ${
                           imageUrl
@@ -994,7 +1084,8 @@ export async function renderFavoritesPage(ctx) {
                                  <span>${escapeHtml(String(item.name || '?').slice(0, 2).toUpperCase())}</span>
                                </div>`
                         }
-                        ${hasDiscount ? `<span class="discount-badge">-${escapeHtml(Math.round(discount))}%</span>` : ''}
+                        ${item.expired_at ? '<span class="badge badge-expired">Ofertă expirată</span>' : ''}
+                        ${hasDiscount && !item.expired_at ? `<span class="discount-badge">-${escapeHtml(Math.round(discount))}%</span>` : ''}
                         <button
                           type="button"
                           class="fav-btn heart-btn product-heart-btn is-active remove-fav-item-btn"
@@ -1010,24 +1101,28 @@ export async function renderFavoritesPage(ctx) {
                       <div class="product-body">
                         <a href="#/magazin/${encodeURIComponent(item.store_slug)}" class="item-store-link">${escapeHtml(item.store_name)}</a>
                         <h3 class="product-title">${escapeHtml(item.name)}</h3>
-                        <div class="product-prices">
+                        <div class="product-prices${hasDiscount ? ' is-reduced' : ''}">
                           ${oldPriceText ? `<span class="price-old">${escapeHtml(oldPriceText)}</span>` : ''}
                           ${newPriceText ? `<span class="price-new">${escapeHtml(newPriceText)}</span>` : ''}
                         </div>
                         <div class="product-actions">
                           ${
                             productUrl
-                              ? `<a href="${escapeHtml(productUrl)}" class="btn btn-sm" target="_blank" rel="noopener noreferrer">Vezi produsul</a>`
+                              ? `<a href="${escapeHtml(productUrl)}" class="btn btn-sm btn-ghost" target="_blank" rel="noopener noreferrer">Vezi produsul</a>`
                               : ''
                           }
-                          <button
-                            type="button"
-                            class="btn btn-primary btn-sm fav-add-cart-btn"
-                            data-product-id="${escapeHtml(item.id)}"
-                            data-product-name="${escapeHtml(item.name)}"
-                          >
-                            Adauga in cos
-                          </button>
+                          ${
+                            item.expired_at
+                              ? ''
+                              : `<button
+                                   type="button"
+                                   class="btn btn-primary btn-sm fav-add-cart-btn"
+                                   data-product-id="${escapeHtml(item.id)}"
+                                   data-product-name="${escapeHtml(item.name)}"
+                                 >
+                                   Adaugă în coș
+                                 </button>`
+                          }
                         </div>
                       </div>
                     </article>
@@ -1043,7 +1138,7 @@ export async function renderFavoritesPage(ctx) {
       favFoodOffers.length > 0
         ? `
           <section class="fav-section">
-            <h2 class="section-title">Oferte Mancare salvate <span class="section-count">${favFoodOffers.length}</span></h2>
+            <h2 class="section-title">Oferte de mâncare salvate <span class="section-count">${favFoodOffers.length}</span></h2>
             <div class="food-grid">
               ${favFoodOffers
                 .map((offer) => {
@@ -1055,9 +1150,15 @@ export async function renderFavoritesPage(ctx) {
                   const expiresText = formatDateRo(offer.expires_at);
 
                   return `
-                    <article class="card food-card">
+                    <article class="card food-card${offer.expired_at ? ' is-expired' : ''}">
+                      ${
+                        safeHttpUrl(offer.image_url)
+                          ? `<div class="product-media"><img src="${escapeHtml(safeHttpUrl(offer.image_url))}" alt="${escapeHtml(offer.title)}" class="product-image" loading="lazy" decoding="async" data-fallback-name="${escapeHtml(offer.title)}" /></div>`
+                          : ''
+                      }
                       <div class="food-card-top">
                         <div class="food-badges">
+                          ${offer.expired_at ? '<span class="badge badge-expired">Ofertă expirată</span>' : ''}
                           ${
                             offer.offer_type
                               ? `<span class="badge ${getOfferBadgeClass(offer.offer_type)}">${escapeHtml(offer.offer_type)}</span>`
@@ -1081,9 +1182,10 @@ export async function renderFavoritesPage(ctx) {
                         <a href="#/magazin/${encodeURIComponent(offer.store_slug)}" class="item-store-link">${escapeHtml(offer.store_name)}</a>
                         <h3 class="food-title">${escapeHtml(offer.title)}</h3>
                         ${offer.description ? `<p class="food-description">${escapeHtml(offer.description)}</p>` : ''}
-                        <div class="food-meta-row">
+                        <div class="food-meta-row${hasDiscount ? ' is-reduced' : ''}">
+                          ${offer.old_price ? `<span class="price-old">${escapeHtml(formatRon(offer.old_price))}</span>` : ''}
                           ${priceText ? `<span class="food-price">${escapeHtml(priceText)}</span>` : ''}
-                          ${expiresText ? `<span class="food-expiry">Expira la ${escapeHtml(expiresText)}</span>` : ''}
+                          ${expiresText ? `<span class="food-expiry">Expiră la ${escapeHtml(expiresText)}</span>` : ''}
                         </div>
                       </div>
                       ${
@@ -1125,8 +1227,8 @@ export async function renderFavoritesPage(ctx) {
             handleUnauthorized();
             appEl.innerHTML = renderAuthRequiredState(
               'Favorite',
-              'Magazinele, produsele si ofertele tale salvate',
-              'Sesiunea a expirat. Conecteaza-te din nou pentru a vedea favoritele.',
+              'Magazinele, produsele și ofertele tale salvate',
+              'Sesiunea a expirat. Conectează-te din nou pentru a vedea favoritele.',
               escapeHtml,
             );
             return;
@@ -1158,8 +1260,8 @@ export async function renderFavoritesPage(ctx) {
             handleUnauthorized();
             appEl.innerHTML = renderAuthRequiredState(
               'Favorite',
-              'Magazinele, produsele si ofertele tale salvate',
-              'Sesiunea a expirat. Conecteaza-te din nou pentru a vedea favoritele.',
+              'Magazinele, produsele și ofertele tale salvate',
+              'Sesiunea a expirat. Conectează-te din nou pentru a vedea favoritele.',
               escapeHtml,
             );
             return;
@@ -1180,22 +1282,22 @@ export async function renderFavoritesPage(ctx) {
           if (!isCurrent()) return;
           state.cartCount = Number(cartData?.summary?.totalQuantity) || 0;
           updateHeaderUI();
-          showToast(`${productName} a fost adaugat in cos.`, {
+          showToast(`${productName} a fost adăugat în coș.`, {
             linkHref: '#/cos',
-            linkText: 'Vezi cosul',
+            linkText: 'Vezi coșul',
           });
         } catch (err) {
           if (err instanceof ApiError && err.status === 401) {
             handleUnauthorized();
             appEl.innerHTML = renderAuthRequiredState(
               'Favorite',
-              'Magazinele, produsele si ofertele tale salvate',
-              'Sesiunea a expirat. Conecteaza-te din nou pentru a continua.',
+              'Magazinele, produsele și ofertele tale salvate',
+              'Sesiunea a expirat. Conectează-te din nou pentru a continua.',
               escapeHtml,
             );
             return;
           }
-          showToast(err?.message || 'Nu am putut adauga produsul in cos.', { type: 'error' });
+          showToast(err?.message || 'Nu am putut adăuga produsul în coș.', { type: 'error' });
         } finally {
           btn.disabled = false;
         }
@@ -1222,13 +1324,13 @@ export async function renderCartPage(ctx) {
     renderErrorBox,
   } = ctx;
 
-  document.title = 'Cos — MiniMall Reduceri';
+  document.title = 'Coș — MiniMall Reduceri';
 
   if (!state.user) {
     appEl.innerHTML = renderAuthRequiredState(
-      'Cos',
+      'Coș',
       'Produsele selectate din catalog',
-      'Conecteaza-te pentru a vedea si gestiona produsele din cos.',
+      'Conectează-te pentru a vedea și gestiona produsele din coș.',
       escapeHtml,
     );
     return;
@@ -1237,8 +1339,8 @@ export async function renderCartPage(ctx) {
   appEl.innerHTML = `
     <section class="page-header">
       <a href="#/" class="back-link">Categorii</a>
-      <h1 class="page-title">Cos</h1>
-      <p class="page-subtitle" id="cart-subtitle">Se incarca produsele din cos...</p>
+      <h1 class="page-title">Coș</h1>
+      <p class="page-subtitle" id="cart-subtitle">Se încarcă produsele din coș...</p>
     </section>
     <div id="cart-content">
       <div class="skeleton-card" style="height:140px;margin-bottom:14px;"></div>
@@ -1248,9 +1350,9 @@ export async function renderCartPage(ctx) {
 
   function showLoggedOutCart() {
     appEl.innerHTML = renderAuthRequiredState(
-      'Cos',
+      'Coș',
       'Produsele selectate din catalog',
-      'Sesiunea a expirat. Conecteaza-te din nou pentru a vedea cosul.',
+      'Sesiunea a expirat. Conectează-te din nou pentru a vedea coșul.',
       escapeHtml,
     );
   }
@@ -1273,12 +1375,12 @@ export async function renderCartPage(ctx) {
     if (!contentEl) return;
 
     if (items.length === 0) {
-      if (subtitleEl) subtitleEl.textContent = 'Cosul tau este gol';
+      if (subtitleEl) subtitleEl.textContent = 'Coșul tău este gol';
       contentEl.innerHTML = `
         <div class="state-box">
-          <h2 class="state-title">Nu ai produse in cos</h2>
-          <p class="state-text">Adauga produse reduse din magazine pentru a vedea totalul si economia cumulata.</p>
-          <a href="#/" class="btn btn-primary">Descopera categorii</a>
+          <h2 class="state-title">Nu ai produse în coș</h2>
+          <p class="state-text">Adaugă produse reduse din magazine pentru a vedea totalul.</p>
+          <a href="#/" class="btn btn-primary">Descoperă categorii</a>
         </div>
       `;
       return;
@@ -1286,7 +1388,9 @@ export async function renderCartPage(ctx) {
 
     const totalQty = Number(summary.totalQuantity) || 0;
     if (subtitleEl) {
-      subtitleEl.textContent = totalQty === 1 ? '1 produs in cos' : `${totalQty} produse in cos`;
+      const expiredCount = items.filter((item) => item.expired_at).length;
+      const expiredText = expiredCount > 0 ? ` · ${expiredCount === 1 ? '1 ofertă expirată' : `${expiredCount} oferte expirate`}` : '';
+      subtitleEl.textContent = (totalQty === 1 ? '1 produs în coș' : `${totalQty} produse în coș`) + expiredText;
     }
 
     const rowsMarkup = items
@@ -1295,14 +1399,14 @@ export async function renderCartPage(ctx) {
         const qty = Number(item.quantity) || 1;
         const imageUrl = safeHttpUrl(item.image_url);
         const productUrl = safeHttpUrl(item.product_url) || safeHttpUrl(item.official_url);
-        const oldPriceText = formatRon(item.old_price);
-        const newPriceText = formatRon(item.new_price);
         const lineTotalText = formatRon(item.line_total);
-        const lineSavings = Number(item.line_savings) || 0;
-        const lineSavingsText = lineSavings > 0 ? formatRon(lineSavings) : '';
+        const lineOriginalText =
+          Number(item.line_original_total) > Number(item.line_total)
+            ? formatRon(item.line_original_total)
+            : '';
 
         return `
-          <article class="card cart-item" data-product-id="${escapeHtml(productId)}">
+          <article class="card cart-item${item.expired_at ? ' is-expired' : ''}" data-product-id="${escapeHtml(productId)}">
             ${
               imageUrl
                 ? `<div class="cart-item-media">
@@ -1327,18 +1431,18 @@ export async function renderCartPage(ctx) {
                 <div class="cart-item-info">
                   <a href="#/magazin/${encodeURIComponent(item.store_slug)}" class="item-store-link">${escapeHtml(item.store_name)}</a>
                   <h2 class="cart-item-title">${escapeHtml(item.name)}</h2>
-                  <div class="cart-unit-prices">
-                    ${oldPriceText ? `<span class="price-old">${escapeHtml(oldPriceText)}</span>` : ''}
-                    ${newPriceText ? `<span class="cart-unit-new">${escapeHtml(newPriceText)} / buc.</span>` : ''}
-                  </div>
                 </div>
                 <div class="cart-item-totals">
-                  <span class="cart-line-total">${escapeHtml(lineTotalText)}</span>
-                  ${lineSavingsText ? `<span class="cart-line-savings">Economisesti ${escapeHtml(lineSavingsText)}</span>` : ''}
+                  ${
+                    item.expired_at
+                      ? '<span class="badge badge-expired">Ofertă expirată</span>'
+                      : `${lineOriginalText ? `<span class="price-old">${escapeHtml(lineOriginalText)}</span>` : ''}
+                         <span class="cart-line-total">${escapeHtml(lineTotalText)}</span>`
+                  }
                 </div>
               </div>
               <div class="cart-item-actions">
-                <div class="qty-control" role="group" aria-label="Cantitate pentru ${escapeHtml(item.name)}">
+                <div class="qty-control"${item.expired_at ? ' hidden' : ''} role="group" aria-label="Cantitate pentru ${escapeHtml(item.name)}">
                   <button
                     type="button"
                     class="qty-btn qty-dec-btn"
@@ -1353,7 +1457,7 @@ export async function renderCartPage(ctx) {
                     data-product-id="${escapeHtml(productId)}"
                     data-next-qty="${escapeHtml(qty + 1)}"
                     ${qty >= 99 ? 'disabled' : ''}
-                    aria-label="Creste cantitatea pentru ${escapeHtml(item.name)}"
+                    aria-label="Crește cantitatea pentru ${escapeHtml(item.name)}"
                   >+</button>
                 </div>
                 <div class="cart-item-links">
@@ -1367,10 +1471,10 @@ export async function renderCartPage(ctx) {
                     class="btn btn-sm btn-danger-outline cart-remove-btn"
                     data-product-id="${escapeHtml(productId)}"
                     data-product-name="${escapeHtml(item.name)}"
-                    aria-label="Sterge ${escapeHtml(item.name)} din cos"
+                    aria-label="Șterge ${escapeHtml(item.name)} din coș"
                   >
                     ${renderTrashIcon()}
-                    <span>Sterge</span>
+                    <span>Șterge</span>
                   </button>
                 </div>
               </div>
@@ -1382,37 +1486,28 @@ export async function renderCartPage(ctx) {
 
     const totalOriginalText = formatRon(summary.totalOriginalPrice);
     const totalPriceText = formatRon(summary.totalPrice);
-    const totalSavingsVal = Number(summary.totalSavings) || 0;
-    const totalSavingsText = formatRon(totalSavingsVal);
+    const hasDiscount = Number(summary.totalOriginalPrice) > Number(summary.totalPrice);
 
     contentEl.innerHTML = `
       <div class="cart-layout">
         <div class="cart-items-list">
           ${rowsMarkup}
         </div>
-        <aside class="card cart-summary" aria-label="Sumar cos">
-          <h2 class="summary-title">Sumar cos</h2>
+        <aside class="card cart-summary" aria-label="Sumar coș">
+          <h2 class="summary-title">Sumar coș</h2>
           <dl class="summary-rows">
             <div class="summary-row">
               <dt>Produse (${escapeHtml(totalQty)})</dt>
-              <dd>${escapeHtml(totalOriginalText)}</dd>
+              <dd>${hasDiscount ? `<span class="price-old">${escapeHtml(totalOriginalText)}</span>` : ''}</dd>
             </div>
             <div class="summary-row summary-row-total">
-              <dt>Total de plata</dt>
+              <dt>Total de plată</dt>
               <dd>${escapeHtml(totalPriceText)}</dd>
             </div>
           </dl>
-          ${
-            totalSavingsVal > 0
-              ? `<div class="summary-savings-box">
-                   <span>Economie totala</span>
-                   <strong>${escapeHtml(totalSavingsText)}</strong>
-                 </div>`
-              : ''
-          }
-          <p class="summary-note">MiniMall Reduceri este un catalog de reduceri si nu proceseaza plati sau comenzi (checkout).</p>
+          <p class="summary-note">MiniMall Reduceri este un catalog de reduceri și nu procesează plăți sau comenzi (checkout).</p>
           <button type="button" class="btn btn-danger-outline btn-block" id="clear-cart-btn">
-            Goleste cosul
+            Golește coșul
           </button>
         </aside>
       </div>
@@ -1444,7 +1539,7 @@ export async function renderCartPage(ctx) {
           if (!isCurrent()) return;
           applyCartResponse(data);
           if (nextQty === 0) {
-            showToast('Produsul a fost sters din cos.');
+            showToast('Produsul a fost șters din coș.');
           }
         } catch (err) {
           if (err instanceof ApiError && err.status === 401) {
@@ -1468,14 +1563,14 @@ export async function renderCartPage(ctx) {
           const data = await removeFromCart(productId);
           if (!isCurrent()) return;
           applyCartResponse(data);
-          showToast(`${productName} a fost sters din cos.`);
+          showToast(`${productName} a fost șters din coș.`);
         } catch (err) {
           if (err instanceof ApiError && err.status === 401) {
             handleUnauthorized();
             showLoggedOutCart();
             return;
           }
-          showToast(err?.message || 'Nu am putut sterge produsul din cos.', { type: 'error' });
+          showToast(err?.message || 'Nu am putut șterge produsul din coș.', { type: 'error' });
           setRowDisabled(rowEl, false);
         }
       });
@@ -1483,25 +1578,25 @@ export async function renderCartPage(ctx) {
 
     const clearBtn = document.getElementById('clear-cart-btn');
     clearBtn?.addEventListener('click', async () => {
-      if (!window.confirm('Sigur vrei sa golesti tot cosul?')) {
+      if (!window.confirm('Sigur vrei să golești tot coșul?')) {
         return;
       }
       clearBtn.disabled = true;
-      clearBtn.textContent = 'Se goleste...';
+      clearBtn.textContent = 'Se golește...';
       try {
         const data = await clearCart();
         if (!isCurrent()) return;
         applyCartResponse(data);
-        showToast('Cosul a fost golit.');
+        showToast('Coșul a fost golit.');
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           handleUnauthorized();
           showLoggedOutCart();
           return;
         }
-        showToast(err?.message || 'Nu am putut goli cosul.', { type: 'error' });
+        showToast(err?.message || 'Nu am putut goli coșul.', { type: 'error' });
         clearBtn.disabled = false;
-        clearBtn.textContent = 'Goleste cosul';
+        clearBtn.textContent = 'Golește coșul';
       }
     });
   }
@@ -1522,8 +1617,8 @@ export async function renderCartPage(ctx) {
     const contentEl = document.getElementById('cart-content');
     if (contentEl) {
       contentEl.innerHTML = renderErrorBox({
-        message: err?.message || 'A aparut o eroare la incarcarea cosului.',
-        retryLabel: 'Reincearca',
+        message: err?.message || 'A apărut o eroare la încărcarea coșului.',
+        retryLabel: 'Reîncearcă',
       });
       document.getElementById('retry-btn')?.addEventListener('click', () => renderCartPage(ctx));
     }

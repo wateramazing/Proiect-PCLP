@@ -22,7 +22,7 @@ async function apiRequest(url, options = {}) {
     response = await fetch(url, fetchOptions);
   } catch {
     throw new ApiError(
-      'Nu am putut contacta serverul. Verifica conexiunea la internet si incearca din nou.',
+      'Nu am putut contacta serverul. Verifică conexiunea la internet și încearcă din nou.',
       0,
     );
   }
@@ -57,21 +57,31 @@ export async function getStores(categorySlug) {
   return apiRequest(`/api/stores${query}`);
 }
 
-export async function getStoreItems(slug, params = {}) {
+export function toQuery(params = {}) {
   const searchParams = new URLSearchParams();
   for (const [key, rawValue] of Object.entries(params || {})) {
-    if (rawValue === null || rawValue === undefined) {
-      continue;
+    // o lista devine parametru repetat
+    for (const entry of [rawValue].flat()) {
+      const value = String(entry ?? '').trim();
+      if (value !== '' && value.toLowerCase() !== 'toate') {
+        searchParams.append(key, value);
+      }
     }
-    const value = String(rawValue).trim();
-    if (value === '' || value.toLowerCase() === 'toate') {
-      continue;
-    }
-    searchParams.set(key, value);
   }
   const query = searchParams.toString();
-  const suffix = query ? `?${query}` : '';
-  return apiRequest(`/api/stores/${encodeURIComponent(slug)}/items${suffix}`);
+  return query ? `?${query}` : '';
+}
+
+export async function getStoreItems(slug, params) {
+  return apiRequest(`/api/stores/${encodeURIComponent(slug)}/items${toQuery(params)}`);
+}
+
+export async function getProducts(params) {
+  return apiRequest(`/api/products${toQuery(params)}`);
+}
+
+export async function getHighlights() {
+  return apiRequest('/api/highlights');
 }
 
 export async function getMe() {
@@ -89,6 +99,20 @@ export async function updateProfile(payload) {
   return apiRequest('/api/auth/profile', {
     method: 'PATCH',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function changePassword(currentPassword, newPassword) {
+  return apiRequest('/api/auth/password', {
+    method: 'PATCH',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
+export async function deleteAccount(password) {
+  return apiRequest('/api/auth/account', {
+    method: 'DELETE',
+    body: JSON.stringify({ password }),
   });
 }
 

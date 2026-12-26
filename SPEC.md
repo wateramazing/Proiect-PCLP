@@ -7,10 +7,10 @@ Când merg în mall nu vreau să stau să intru în fiecare magazin ca să văd 
 Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofertele din magazinele mari de mall, direct de pe laptop sau telefon.
 
 ## Categorii și magazine (v1)
-- **Haine si incaltaminte:** Zara, H&M, Pull&Bear, Bershka, Nike, Adidas (~30 produse reduse / magazin)
-- **Tehnologie:** iStyle, Altex, Media Galaxy, Samsung (~30 produse reduse / magazin)
-- **Cosmetice si ingrijire:** Sephora, Douglas, DM (~30 produse reduse / magazin)
-- **Mancare (oferte valabile):** McDonald's, KFC, Burger King, Taco Bell, Subway (5–8 oferte active / magazin: 1+1, combo, voucher, meniu promotional)
+- **Haine si incaltaminte:** Zara, H&M, Pull&Bear, Bershka, Nike, Reserved, Cropp, House, Mohito, Stradivarius, Massimo Dutti, Office Shoes
+- **Tehnologie:** iStyle, Altex, Tefal Home & Cook, Dreame, Roborock
+- **Cosmetice si ingrijire:** Douglas, DM, Bath & Body Works, Yves Rocher, Flormar, L'Occitane
+- **Mancare (oferte valabile):** KFC, Burger King, Taco Bell (5–8 oferte active / magazin: 1+1, combo, voucher, meniu promotional)
 
 ## Funcționalități
 ### Obligatoriu (v1)
@@ -29,8 +29,12 @@ Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofer
 - [obligatoriu] Teste automate pentru logica de filtrare/sortare, validarea datelor si rutele principale de backend/auth (rulate prin GitHub Actions).
 
 ### Etapa urmatoare / Poate mai tarziu (v2)
-- [poate] Inlocuirea datelor demonstrative cu **date reale** (feed-uri CSV/XML oficiale sau API-uri permise, pastrand acelasi format intern in backend).
-- [poate] Link direct catre pagina exacta a fiecarui produs real.
+- [facut] Inlocuirea datelor demonstrative cu **date reale**, actualizate zilnic prin `npm run sync`.
+- [facut] Link direct catre pagina exacta a fiecarui produs real.
+- [facut] Cautare in toate magazinele, fara diacritice, si toate produsele unei categorii intr-un singur loc.
+- [facut] „Cele mai mari reduceri”, produse noi azi, ora actualizarii si istoric de pret.
+- [facut] Ofertele expirate raman marcate la favorite si in cos.
+- [facut] Schimbarea parolei, stergerea contului si limita la incercarile de autentificare.
 - [poate] Selectare mall specific / filtru pe oras.
 - [poate] Notificari pentru reduceri mari la magazinele favorite.
 - [poate] Resetare parola prin email.
@@ -38,7 +42,7 @@ Eu, colegii de facultate și oricine vrea să verifice rapid reducerile și ofer
 ## Date
 - **Etapa 1 (v1 – demo):** Produsele pentru Haine, Tehnologie si Cosmetice sunt preluate initial din API-ul public **DummyJSON** (inclusiv URL-urile imaginilor demonstrative), convertite in **RON** la un curs fix documentat si salvate local in baza de date printr-un script de populare (seed). Ofertele din categoria Mancare sunt date demonstrative realiste create in acelasi script de populare.
 - **Etapa 2 (ulterior – date reale):** Backend-ul va pastra aceeasi structura a datelor (`produse`, `oferte`), astfel incat sursa de date sa poata fi schimbata ulterior cu feed-uri oficiale/reale fara a rescrie frontendul.
-- **Transparență:** In `README.md` se mentioneaza sursa exacta a datelor, data popularii si conditiile de utilizare, iar in interfata se afiseaza discret ca preturile si ofertele din v1 sunt demonstrative.
+- **Transparență:** In `README.md` se mentioneaza sursa exacta a datelor, data popularii si conditiile de utilizare.
 
 ## Tehnologie si arhitectura
 - **Frontend:** HTML, CSS, JavaScript simplu (responsive pentru telefon si desktop).

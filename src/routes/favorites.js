@@ -43,10 +43,10 @@ function getFavoriteStoresForUser(db, userId) {
         c.type AS category_type,
         CASE
           WHEN c.type = 'food' THEN (
-            SELECT COUNT(*) FROM food_offers fo WHERE fo.store_id = s.id
+            SELECT COUNT(*) FROM food_offers fo WHERE fo.store_id = s.id AND fo.expired_at IS NULL
           )
           ELSE (
-            SELECT COUNT(*) FROM products p WHERE p.store_id = s.id
+            SELECT COUNT(*) FROM products p WHERE p.store_id = s.id AND p.expired_at IS NULL
           )
         END AS items_count,
         fs.created_at AS favorited_at
@@ -100,7 +100,7 @@ router.post('/stores', (req, res, next) => {
       .get(storeId);
 
     if (!storeExists) {
-      return res.status(404).json({ error: 'Magazinul nu a fost gasit.' });
+      return res.status(404).json({ error: 'Magazinul nu a fost găsit.' });
     }
 
     const existing = db
@@ -110,7 +110,7 @@ router.post('/stores', (req, res, next) => {
     if (existing) {
       const stores = getFavoriteStoresForUser(db, req.user.id);
       return res.status(200).json({
-        message: 'Magazinul este deja in favorite.',
+        message: 'Magazinul este deja în favorite.',
         alreadyFavorite: true,
         storeId,
         stores,
@@ -125,7 +125,7 @@ router.post('/stores', (req, res, next) => {
 
     const stores = getFavoriteStoresForUser(db, req.user.id);
     return res.status(201).json({
-      message: 'Magazinul a fost adaugat la favorite.',
+      message: 'Magazinul a fost adăugat la favorite.',
       alreadyFavorite: false,
       storeId,
       stores,
@@ -153,12 +153,12 @@ router.delete('/stores/:storeId', (req, res, next) => {
       .run(req.user.id, storeId);
 
     if (result.changes === 0) {
-      return res.status(404).json({ error: 'Magazinul nu se afla in lista de favorite.' });
+      return res.status(404).json({ error: 'Magazinul nu se află în lista de favorite.' });
     }
 
     const stores = getFavoriteStoresForUser(db, req.user.id);
     return res.status(200).json({
-      message: 'Magazinul a fost sters din favorite.',
+      message: 'Magazinul a fost șters din favorite.',
       storeId,
       stores,
       total: stores.length,
@@ -192,6 +192,7 @@ router.get('/items', (req, res, next) => {
           p.discount_percent,
           p.product_url,
           p.is_demo,
+          p.expired_at,
           p.created_at,
           s.name AS store_name,
           s.slug AS store_slug,
@@ -222,7 +223,10 @@ router.get('/items', (req, res, next) => {
           fo.discount_percent,
           fo.expires_at,
           fo.offer_url,
+          fo.old_price,
+          fo.image_url,
           fo.is_demo,
+          fo.expired_at,
           fo.created_at,
           s.name AS store_name,
           s.slug AS store_slug,
@@ -284,9 +288,9 @@ router.post('/items', (req, res, next) => {
     const db = getDb();
 
     if (itemType === 'product') {
-      const exists = db.prepare('SELECT id FROM products WHERE id = ?').get(itemId);
+      const exists = db.prepare('SELECT id FROM products WHERE id = ? AND expired_at IS NULL').get(itemId);
       if (!exists) {
-        return res.status(404).json({ error: 'Produsul nu a fost gasit.' });
+        return res.status(404).json({ error: 'Produsul nu a fost găsit.' });
       }
 
       const existing = db
@@ -297,7 +301,7 @@ router.post('/items', (req, res, next) => {
 
       if (existing) {
         return res.status(200).json({
-          message: 'Produsul este deja in favorite.',
+          message: 'Produsul este deja în favorite.',
           alreadyFavorite: true,
           id: existing.id,
           itemType,
@@ -312,7 +316,7 @@ router.post('/items', (req, res, next) => {
         .run(req.user.id, itemId);
 
       return res.status(201).json({
-        message: 'Produsul a fost adaugat la favorite.',
+        message: 'Produsul a fost adăugat la favorite.',
         alreadyFavorite: false,
         id: Number(insertResult.lastInsertRowid),
         itemType,
@@ -321,9 +325,9 @@ router.post('/items', (req, res, next) => {
     }
 
     // itemType === 'food_offer'
-    const exists = db.prepare('SELECT id FROM food_offers WHERE id = ?').get(itemId);
+    const exists = db.prepare('SELECT id FROM food_offers WHERE id = ? AND expired_at IS NULL').get(itemId);
     if (!exists) {
-      return res.status(404).json({ error: 'Oferta de mancare nu a fost gasita.' });
+      return res.status(404).json({ error: 'Oferta de mâncare nu a fost găsită.' });
     }
 
     const existing = db
@@ -334,7 +338,7 @@ router.post('/items', (req, res, next) => {
 
     if (existing) {
       return res.status(200).json({
-        message: 'Oferta de mancare este deja in favorite.',
+        message: 'Oferta de mâncare este deja în favorite.',
         alreadyFavorite: true,
         id: existing.id,
         itemType,
@@ -349,7 +353,7 @@ router.post('/items', (req, res, next) => {
       .run(req.user.id, itemId);
 
     return res.status(201).json({
-      message: 'Oferta de mancare a fost adaugata la favorite.',
+      message: 'Oferta de mâncare a fost adăugată la favorite.',
       alreadyFavorite: false,
       id: Number(insertResult.lastInsertRowid),
       itemType,
@@ -396,11 +400,11 @@ router.delete('/items/:itemType/:itemId', (req, res, next) => {
     }
 
     if (result.changes === 0) {
-      return res.status(404).json({ error: 'Elementul nu se afla in lista de favorite.' });
+      return res.status(404).json({ error: 'Elementul nu se află în lista de favorite.' });
     }
 
     return res.status(200).json({
-      message: 'Elementul a fost sters din favorite.',
+      message: 'Elementul a fost șters din favorite.',
       itemType,
       itemId,
     });

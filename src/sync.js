@@ -2,6 +2,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 require('dotenv').config();
 ﻿const { initDb } = require('./db');
+const { CATEGORIES, STORES } = require('./seed');
+const { normalizeSubcategory } = require('./subcategories');
 
 const REQUEST_HEADERS = {
   'User-Agent':
@@ -123,7 +125,9 @@ async function fetchZaraProducts() {
 }
 
 function saveStoreProducts(db, storeSlug, items) {
-  const store = db.prepare('SELECT id, name FROM stores WHERE slug = ?').get(storeSlug);
+  const store = db
+    .prepare('SELECT s.id, s.name, s.synced_at, c.slug AS category FROM stores s JOIN categories c ON c.id = s.category_id WHERE s.slug = ?')
+    .get(storeSlug);
   if (!store) {
     throw new Error(`Magazinul "${storeSlug}" nu exista in tabela stores.`);
   }
@@ -134,14 +138,23 @@ function saveStoreProducts(db, storeSlug, items) {
   const findStmt = db.prepare('SELECT id FROM products WHERE store_id = ? AND external_id = ?');
   const insertStmt = db.prepare(`
     INSERT INTO products
-      (store_id, external_id, name, subcategory, gender, image_url, old_price, new_price, discount_percent, product_url, is_demo)
+      (store_id, external_id, name, subcategory, gender, image_url, old_price, new_price, discount_percent, product_url, new_since, is_demo)
     VALUES
-      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN datetime('now') END, 0)
   `);
   const updateStmt = db.prepare(`
     UPDATE products
-    SET name = ?, subcategory = ?, gender = ?, image_url = ?, old_price = ?, new_price = ?, discount_percent = ?, product_url = ?, is_demo = 0
+    SET name = ?, subcategory = ?, gender = ?, image_url = ?, old_price = ?, new_price = ?, discount_percent = ?, product_url = ?, is_demo = 0, expired_at = NULL
     WHERE id = ?
+  `);
+  const historyStmt = db.prepare(`
+    INSERT INTO price_history (product_id, day, old_price, new_price)
+    SELECT ?1, date('now'), ?2, ?3
+    WHERE NOT EXISTS (
+      SELECT 1 FROM (SELECT old_price, new_price FROM price_history WHERE product_id = ?1 ORDER BY day DESC LIMIT 1)
+      WHERE old_price = ?2 AND new_price = ?3
+    )
+    ON CONFLICT(product_id, day) DO UPDATE SET old_price = excluded.old_price, new_price = excluded.new_price
   `);
 
   let inserted = 0;
@@ -154,11 +167,13 @@ function saveStoreProducts(db, storeSlug, items) {
       .run(store.id).changes;
 
     for (const item of items) {
+      const name = decodeBasicHtml(item.name);
+      const subcategory = normalizeSubcategory(store.category, decodeBasicHtml(item.subcategory), name);
       const existing = findStmt.get(store.id, item.external_id);
       if (existing) {
         updateStmt.run(
-          item.name,
-          item.subcategory,
+          name,
+          subcategory,
           item.gender,
           item.image_url,
           item.old_price,
@@ -167,38 +182,40 @@ function saveStoreProducts(db, storeSlug, items) {
           item.product_url,
           existing.id,
         );
+        historyStmt.run(existing.id, item.old_price, item.new_price);
         updated++;
       } else {
-        insertStmt.run(
+        const { lastInsertRowid } = insertStmt.run(
           store.id,
           item.external_id,
-          item.name,
-          item.subcategory,
+          name,
+          subcategory,
           item.gender,
           item.image_url,
           item.old_price,
           item.new_price,
           item.discount_percent,
           item.product_url,
+          store.synced_at ? 1 : 0, // la primul sync al magazinului nu marcam totul ca nou
         );
+        historyStmt.run(lastInsertRowid, item.old_price, item.new_price);
         inserted++;
       }
     }
 
-
-    let deletedExpired = 0;
+    let expired = 0;
     const activeIds = items.map((i) => i.external_id).filter(Boolean);
     if (activeIds.length > 0) {
       const placeholders = activeIds.map(() => '?').join(', ');
-      deletedExpired = db
+      expired = db
         .prepare(
-          `DELETE FROM products WHERE store_id = ? AND is_demo = 0 AND external_id NOT IN (${placeholders})`,
+          `UPDATE products SET expired_at = datetime('now') WHERE store_id = ? AND is_demo = 0 AND expired_at IS NULL AND external_id NOT IN (${placeholders})`,
         )
         .run(store.id, ...activeIds).changes;
     }
     db.exec('COMMIT;');
     console.log(
-      `[OK] ${store.name}: ${inserted} adaugate, ${updated} actualizate, ${deletedDemo} demo sterse.`,
+      `[OK] ${store.name}: ${inserted} adaugate, ${updated} actualizate, ${deletedDemo} demo sterse, ${expired} expirate.`,
     );
   } catch (err) {
     db.exec('ROLLBACK;');
@@ -458,6 +475,8 @@ const PB_FAMILY_MAP = {
   SWIMWEAR: 'Costume de baie',
   UNDERWEAR: 'Lenjerie',
   PYJAMAS: 'Pijamale',
+  'SMALL LEATHER GOODS': 'Accesorii',
+  CIRCULAR: 'Altele',
 };
 
 function normalizePbTitle(text) {
@@ -696,31 +715,31 @@ function isHmCosmetic(p) {
 function guessHmSubcategoryFromName(name) {
   const n = String(name || '').toLowerCase();
   if (/șoset|soset/.test(n)) return 'Șosete';
-  if (/chiloț|chilot|sutien|body|lenjer/.test(n)) return 'Lenjerie';
+  if (/chiloț|chilot|sutien|\bbody\b|lenjer/.test(n)) return 'Lenjerie';
   if (/pijam|halat/.test(n)) return 'Pijamale';
   if (/rochi/.test(n)) return 'Rochii';
   if (/fust/.test(n)) return 'Fuste';
   if (/salopet/.test(n)) return 'Salopete';
-  if (/palton|trenci/.test(n)) return 'Paltoane';
+  if (/palton|trenc|pardesi|mantou|hain[ăa]/.test(n)) return 'Paltoane';
   if (/geac|jachet|parka|hanorac de ploaie/.test(n)) return 'Geci';
-  if (/sacou|vest/.test(n)) return 'Sacouri & Veste';
+  if (/sacou|blazer|vest/.test(n)) return 'Sacouri & Veste';
   if (/cardigan/.test(n)) return 'Cardigane';
   if (/pulover|helianc/.test(n)) return 'Pulovere';
   if (/hanorac/.test(n)) return 'Hanorace';
-  if (/cămaș|camas/.test(n)) return 'Cămăși';
-  if (/bluz/.test(n)) return 'Bluze';
+  if (/căm[aă]ș|camas/.test(n)) return 'Cămăși';
+  if (/bluz|malet/.test(n)) return 'Bluze';
   if (/tricou/.test(n)) return 'Tricouri';
   if (/maiou|top\b/.test(n)) return 'Topuri';
-  if (/blug|jeans/.test(n)) return 'Blugi';
+  if (/blug|jean[sș]/.test(n)) return 'Blugi';
   if (/colanț|colant|dres/.test(n)) return 'Colanți & Dresuri';
-  if (/pantaloni scurt/.test(n)) return 'Pantaloni scurți';
+  if (/pantaloni scurt|bermud/.test(n)) return 'Pantaloni scurți';
   if (/pantalon/.test(n)) return 'Pantaloni';
-  if (/ghet|cizm|botin/.test(n)) return 'Ghete';
+  if (/ghet|cizm|botin|bocanc/.test(n)) return 'Ghete';
   if (/adidaș|adidas|sneaker|pantofi sport/.test(n)) return 'Adidași';
-  if (/papuc/.test(n)) return 'Papuci';
+  if (/papuc|sabo[tț]/.test(n)) return 'Papuci';
   if (/pantof|sandal|balerin|mocasin/.test(n)) return 'Încălțăminte';
   if (/geant|poșet|poset|rucsac/.test(n)) return 'Genți';
-  if (/căciul|caciul|șapc|sapc|pălăr|palar|beret/.test(n)) return 'Căciuli & Șepci';
+  if (/căciul|caciul|șapc|sapc|pălăr|palar|beret|bonet|tichi/.test(n)) return 'Căciuli & Șepci';
   if (/fular|eșarf|esarf/.test(n)) return 'Fulare';
   if (/mănuș|manus/.test(n)) return 'Mănuși';
   if (/cure/.test(n)) return 'Curele';
@@ -1173,17 +1192,20 @@ const ISTYLE_HEADERS = {
   Referer: 'https://istyle.ro/collections/promo',
 };
 
-function mapIstyleSubcategory(productType, title) {
-  const t = (productType || '').toLowerCase();
-  const n = (title || '').toLowerCase();
+const ISTYLE_ACCESSORY_RE =
+  /husa|carcasa|bumper|folie|cablu|incarcator|adaptor|priza|curea|snur|breloc|geanta|mousepad|tastatura|mouse\b|pencil|case\b|cover|charger|cable|adapter|accesori/;
 
-  if (t.includes('iphone') || n.includes('iphone')) return 'iPhone';
-  if (t.includes('macbook') || t.includes('imac') || t.includes('mac mini') || t.includes('mac studio') || n.includes('macbook')) return 'Mac';
-  if (t.includes('ipad') || n.includes('ipad')) return 'iPad';
-  if (t.includes('watch') || n.includes('watch')) return 'Apple Watch';
-  if (t.includes('airpods') || n.includes('airpods') || t.includes('beats')) return 'Audio';
-  if (t.includes('case') || t.includes('cover') || t.includes('charger') || t.includes('cable') || t.includes('adapter')) return 'Accesorii';
-  return (productType && productType.trim()) || 'Tehnologie';
+function mapIstyleSubcategory(productType, title) {
+  // titlul conteaza doar fara product_type: "Husa pentru iPhone" nu este un iPhone
+  const s = String(productType || '').trim().toLowerCase() || String(title || '').toLowerCase();
+
+  if (ISTYLE_ACCESSORY_RE.test(s)) return 'Accesorii';
+  if (s.includes('iphone')) return 'iPhone';
+  if (s.includes('macbook') || s.includes('imac') || s === 'mac' || s.includes('mac mini') || s.includes('mac studio')) return 'Mac';
+  if (s.includes('ipad')) return 'iPad';
+  if (s.includes('watch')) return 'Apple Watch';
+  if (s.includes('airpods') || s.includes('beats')) return 'Audio';
+  return String(productType || '').trim() || 'Tehnologie';
 }
 
 function pickBestIstyleVariant(variants) {
@@ -1305,13 +1327,13 @@ function buildAltexImageUrl(raw) {
   return 'https://lcdn.altex.ro/' + s;
 }
 
-function buildAltexProductUrl(raw) {
+function buildAltexProductUrl(raw, sku) {
   const s = String(raw || '').trim();
-  if (!s) return null;
   if (/^https?:\/\//i.test(s)) return s;
-  const clean = s.replace(/^\/+/, '');
-  if (clean.startsWith('cpd/')) return 'https://altex.ro/' + clean;
-  return 'https://altex.ro/cpd/' + clean + '/';
+  const slug = s.replace(/^\/+|\/+$/g, '');
+  const code = String(sku || '').trim();
+  if (!slug || !code) return null;
+  return 'https://altex.ro/' + slug + '/cpd/' + encodeURIComponent(code) + '/';
 }
 
 function mapAltexSubcategory(fallbackLabel, name) {
@@ -1348,8 +1370,8 @@ async function fetchAltexProducts() {
 
     const res = await fetch(url, { headers: ALTEX_HEADERS });
     if (!res.ok) {
-      console.warn('[AVERTISMENT Altex] ' + cat.slug + ' -> status ' + res.status);
-      continue;
+      // oprim tot: cu o categorie lipsa, curatarea ar sterge produse care inca exista
+      throw new Error('Altex ' + cat.slug + ' a raspuns cu status ' + res.status);
     }
 
     const data = await res.json();
@@ -1375,7 +1397,7 @@ async function fetchAltexProducts() {
       if (seen.has(externalId)) continue;
 
       const imageUrl = buildAltexImageUrl(p.image);
-      const productUrl = buildAltexProductUrl(p.url);
+      const productUrl = buildAltexProductUrl(p.url, p.sku);
       if (!imageUrl || !productUrl) continue;
 
       const oldPrice = Number(oldPriceRaw.toFixed(2));
@@ -1406,70 +1428,8 @@ async function fetchAltexProducts() {
 }
 
 
-const SEPHORA_MANUAL_FILE = path.join(__dirname, '..', 'data', 'sephora-manual.json');
-
-async function fetchSephoraProducts() {
-  if (!fs.existsSync(SEPHORA_MANUAL_FILE)) {
-    console.warn(
-      '[SKIP Sephora] API-ul headless cere Akamai + CSRF/sesiune (403 in Node). Pune optional data/sephora-manual.json pentru import.',
-    );
-    return null;
-  }
-
-  const raw = JSON.parse(fs.readFileSync(SEPHORA_MANUAL_FILE, 'utf8'));
-  const hits = Array.isArray(raw?.hits)
-    ? raw.hits
-    : Array.isArray(raw?.products)
-      ? raw.products
-      : Array.isArray(raw)
-        ? raw
-        : [];
-
-  const items = [];
-  const seen = new Set();
-
-  for (const p of hits) {
-    const id = p?.id || p?.product_id || p?.masterId;
-    const name = String(p?.product_name || p?.name || p?.title || '').trim();
-    if (!id || !name) continue;
-
-    const externalId = 'sephora-' + id;
-    if (seen.has(externalId)) continue;
-
-    const newPriceRaw = Number(p?.price ?? p?.sale_price ?? p?.currentPrice);
-    const oldPriceRaw = Number(p?.crossed_price ?? p?.old_price ?? p?.listPrice ?? p?.price);
-    if (!Number.isFinite(newPriceRaw) || newPriceRaw <= 0) continue;
-
-    const oldPrice = Number.isFinite(oldPriceRaw) && oldPriceRaw > newPriceRaw ? Number(oldPriceRaw.toFixed(2)) : null;
-    const newPrice = Number(newPriceRaw.toFixed(2));
-    const discountPercent = oldPrice
-      ? Math.min(100, Math.max(0, Math.round(((oldPrice - newPrice) / oldPrice) * 100)))
-      : 0;
-
-    const imageUrl = String(p?.image_url || p?.image?.url || p?.images?.[0]?.link || '').trim();
-    const productUrl = String(p?.product_url || p?.url || p?.link || '').trim();
-    if (!/^https?:\/\//i.test(imageUrl) || !/^https?:\/\//i.test(productUrl)) continue;
-
-    seen.add(externalId);
-    items.push({
-      external_id: externalId,
-      name,
-      subcategory: String(p?.category || 'Parfumuri & Beauty').trim(),
-      gender: 'femei',
-      image_url: imageUrl,
-      old_price: oldPrice,
-      new_price: newPrice,
-      discount_percent: discountPercent,
-      product_url: productUrl,
-    });
-  }
-
-  return items;
-}
-
-
-const DOUGLAS_MAX_PER_CATEGORY = 120;
-const DOUGLAS_MAX_PAGES = 4;
+const DOUGLAS_MAX_PRODUCTS = 240;
+const DOUGLAS_MAX_PAGES = 54; // toate paginile de reduceri; ne oprim la DOUGLAS_MAX_PRODUCTS
 const DOUGLAS_HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -1477,49 +1437,28 @@ const DOUGLAS_HEADERS = {
   'Accept-Language': 'ro-RO,ro;q=0.9,en;q=0.8',
 };
 
-const DOUGLAS_CATEGORIES = [
-  { url: 'https://www.douglas.ro/c/parfumuri/01/', defaultSubcat: 'Parfumuri', isPerfume: true },
-  { url: 'https://www.douglas.ro/c/machiaj/03/', defaultSubcat: 'Machiaj', isPerfume: false },
-];
+const DOUGLAS_SALE_URL = 'https://www.douglas.ro/ro/c/reduceri/05';
+
+// Citeste obiectul sau lista JSON care incepe la pozitia start, ignorand ce urmeaza dupa
+function extractJson(str, start) {
+  let depth = 0;
+  let inStr = false;
+  for (let i = start; i < str.length; i++) {
+    const ch = str[i];
+    if (inStr) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '{' || ch === '[') depth++;
+    else if ((ch === '}' || ch === ']') && --depth === 0) return JSON.parse(str.slice(start, i + 1));
+  }
+  throw new Error('JSON incomplet in pagina.');
+}
 
 function extractDouglasState(html) {
   const match = html.match(/<script[^>]*id=["']state-body["'][^>]*>([\s\S]*?)<\/script>/i);
-  if (!match) return null;
-  const str = match[1];
-  const start = str.indexOf('{');
-  if (start === -1) return null;
-
-  let depth = 0;
-  let inStr = false;
-  let quote = '';
-  let esc = false;
-  for (let i = start; i < str.length; i++) {
-    const ch = str[i];
-    if (esc) {
-      esc = false;
-      continue;
-    }
-    if (inStr) {
-      if (ch === '\\') esc = true;
-      else if (ch === quote) inStr = false;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      inStr = true;
-      quote = ch;
-    } else if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        try {
-          return JSON.parse(str.slice(start, i + 1));
-        } catch {
-          return null;
-        }
-      }
-    }
-  }
-  return null;
+  const start = match ? match[1].indexOf('{') : -1;
+  return start === -1 ? null : extractJson(match[1], start);
 }
 
 function buildDouglasName(p, fallbackSubcat) {
@@ -1543,104 +1482,83 @@ function mapDouglasGender(text, isPerfume) {
   return isPerfume ? 'unisex' : 'femei';
 }
 
+// originalValue este PRP (pret recomandat de producator), nu un pret practicat: il ignoram.
+// Reducere reala = Douglas isi taie propriul pret anterior (lowestValue, minimul pe 30 de zile).
 function extractDouglasPrices(p) {
-  const priceObj = p?.price || {};
-  const newPriceRaw = Number(priceObj.value);
-  if (!Number.isFinite(newPriceRaw) || newPriceRaw <= 0) return null;
+  const newPrice = Number(p?.price?.value);
+  const oldPrice = Number(p?.price?.lowestValue);
+  if (!(newPrice > 0 && oldPrice > newPrice)) return null;
 
-  const newPrice = Number(newPriceRaw.toFixed(2));
-  const candidates = [
-    priceObj.oldValue,
-    priceObj.crossedValue,
-    priceObj.regularValue,
-    priceObj.wasValue,
-    priceObj.originalValue,
-    p?.variantOptions?.[0]?.priceData?.oldValue,
-  ]
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > newPrice);
+  const discountPercent = Math.min(100, Math.round(((oldPrice - newPrice) / oldPrice) * 100));
+  if (discountPercent < 1) return null;
 
-  const oldPrice = candidates.length > 0 ? Number(Math.max(...candidates).toFixed(2)) : newPrice;
-  const discountPercent =
-    oldPrice > newPrice
-      ? Math.min(100, Math.max(0, Math.round(((oldPrice - newPrice) / oldPrice) * 100)))
-      : 0;
-
-  return { oldPrice, newPrice, discountPercent };
+  return {
+    oldPrice: Number(oldPrice.toFixed(2)),
+    newPrice: Number(newPrice.toFixed(2)),
+    discountPercent,
+  };
 }
 
 async function fetchDouglasProducts() {
   const items = [];
   const seen = new Set();
 
-  for (const cat of DOUGLAS_CATEGORIES) {
-    let catCount = 0;
+  for (let page = 1; page <= DOUGLAS_MAX_PAGES && items.length < DOUGLAS_MAX_PRODUCTS; page++) {
+    const u = new URL(DOUGLAS_SALE_URL);
+    if (page > 1) u.searchParams.set('page', String(page)); // paginarea Douglas incepe de la 1
 
-    for (let page = 0; page < DOUGLAS_MAX_PAGES; page++) {
-      if (catCount >= DOUGLAS_MAX_PER_CATEGORY) break;
-
-      const u = new URL(cat.url);
-      if (page > 0) u.searchParams.set('page', String(page));
-
-      const res = await fetch(u.toString(), { headers: DOUGLAS_HEADERS });
-      if (!res.ok) {
-        if (page === 0) {
-          throw new Error('Douglas pagina ' + u.toString() + ' a raspuns cu status ' + res.status);
-        }
-        break;
-      }
-
-      const html = await res.text();
-      const state = extractDouglasState(html);
-      const products = state?.search?.result?.products;
-      if (!Array.isArray(products) || products.length === 0) break;
-
-      for (const p of products) {
-        if (catCount >= DOUGLAS_MAX_PER_CATEGORY) break;
-        if (!p || !p.code) continue;
-
-        if (p.stock?.stockLevelStatus === 'outOfStock') continue;
-
-        const externalId = 'douglas-' + p.code;
-        if (seen.has(externalId)) continue;
-
-        const prices = extractDouglasPrices(p);
-        if (!prices) continue;
-
-        const imgUrl = String(p?.images?.[0]?.url || '').trim();
-        if (!/^https?:\/\//i.test(imgUrl)) continue;
-
-        const relUrl = String(p?.url || '').trim();
-        const productUrl = /^https?:\/\//i.test(relUrl)
-          ? relUrl
-          : relUrl.startsWith('/')
-            ? 'https://www.douglas.ro' + relUrl
-            : 'https://www.douglas.ro/ro/p/' + (p.baseProduct || p.code);
-
-        seen.add(externalId);
-        catCount++;
-
-        const subcat = String(p?.classifications?.[0]?.name || cat.defaultSubcat).trim();
-        const combinedText = [p?.name, p?.description, subcat, relUrl].join(' ');
-
-        items.push({
-          external_id: externalId,
-          name: buildDouglasName(p, cat.defaultSubcat),
-          subcategory: subcat,
-          gender: mapDouglasGender(combinedText, cat.isPerfume),
-          image_url: imgUrlHiRes,
-          old_price: prices.oldPrice,
-          new_price: prices.newPrice,
-          discount_percent: prices.discountPercent,
-          product_url: productUrl,
-        });
-      }
-
-      const pagination = state?.search?.result?.pagination;
-      if (pagination && Number.isFinite(pagination.totalPages) && page + 1 >= pagination.totalPages) {
-        break;
-      }
+    const res = await fetch(u.toString(), { headers: DOUGLAS_HEADERS });
+    // o pagina lipsa opreste sync-ul, altfel curatarea ar sterge produse care inca exista
+    if (!res.ok) {
+      throw new Error('Douglas pagina ' + u.toString() + ' a raspuns cu status ' + res.status);
     }
+
+    const state = extractDouglasState(await res.text());
+    const products = state?.search?.result?.products;
+    if (!Array.isArray(products) || products.length === 0) break;
+
+    for (const p of products) {
+      if (items.length >= DOUGLAS_MAX_PRODUCTS) break;
+      if (!p || !p.code) continue;
+
+      if (p.stock?.stockLevelStatus === 'outOfStock') continue;
+
+      const externalId = 'douglas-' + p.code;
+      if (seen.has(externalId)) continue;
+
+      const prices = extractDouglasPrices(p);
+      if (!prices) continue;
+
+      const imgUrl = String(p?.images?.[0]?.url || '').trim();
+      if (!/^https?:\/\//i.test(imgUrl)) continue;
+
+      const relUrl = String(p?.url || '').trim();
+      const productUrl = /^https?:\/\//i.test(relUrl)
+        ? relUrl
+        : relUrl.startsWith('/')
+          ? 'https://www.douglas.ro' + relUrl
+          : 'https://www.douglas.ro/ro/p/' + (p.baseProduct || p.code);
+
+      seen.add(externalId);
+
+      const subcat = String(p?.classifications?.[0]?.name || 'Cosmetice').trim();
+      const combinedText = [p?.name, p?.description, subcat, relUrl].join(' ');
+
+      items.push({
+        external_id: externalId,
+        name: buildDouglasName(p, subcat),
+        subcategory: subcat,
+        gender: mapDouglasGender(combinedText, /parfum|toalet/i.test(subcat)),
+        image_url: imgUrl,
+        old_price: prices.oldPrice,
+        new_price: prices.newPrice,
+        discount_percent: prices.discountPercent,
+        product_url: productUrl,
+      });
+    }
+
+    const totalPages = state?.search?.result?.pagination?.totalPages;
+    if (Number.isFinite(totalPages) && page >= totalPages) break;
   }
 
   return items;
@@ -1773,8 +1691,8 @@ async function fetchDmProducts() {
           ? String(tile.images[0].tileSrc).trim()
           : '';
       if (!/^https?:\/\//i.test(imgUrl)) continue;
-      const imgUrlHiRes = imgUrl.replace("c_fit,h_320,w_320", "c_pad,b_white,h_800,w_800");
-      
+      // cadru 4:3 ca al cardului (altfel pozele inguste sunt marite si decupate); c_lpad nu mareste produsul
+      const imgUrlHiRes = imgUrl.replace('c_fit,h_320,w_320', 'c_lpad,b_white,h_900,w_1200');
 
       const selfPath = String(tile.self || '').trim();
       const productUrl = /^https?:\/\//i.test(selfPath)
@@ -1800,7 +1718,7 @@ async function fetchDmProducts() {
         name,
         subcategory: mapDmSubcategory(name),
         gender: mapDmGender(name),
-        image_url: imgUrl,
+        image_url: imgUrlHiRes,
         old_price: oldPrice,
         new_price: newPrice,
         discount_percent: discountPercent,
@@ -1946,7 +1864,7 @@ function detectFoodOfferType(title, description) {
   }
   if (/\b(voucher|cupon|cod promo)\b/.test(s)) return 'Voucher';
   if (/\b(combo|menu|meniu|box|bucket|duet)\b/.test(s)) return 'Combo';
-  return 'Promotie';
+  return 'Promoție';
 }
 
 function saveStoreFoodOffers(db, storeSlug, offers) {
@@ -1965,10 +1883,10 @@ function saveStoreFoodOffers(db, storeSlug, offers) {
     'SELECT id FROM food_offers WHERE store_id = ? AND is_demo = 0 AND title = ?',
   );
   const insertStmt = db.prepare(
-    'INSERT INTO food_offers (store_id, title, description, offer_type, price, discount_percent, expires_at, offer_url, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)',
+    'INSERT INTO food_offers (store_id, title, description, offer_type, price, discount_percent, expires_at, offer_url, old_price, image_url, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
   );
   const updateStmt = db.prepare(
-    'UPDATE food_offers SET title = ?, description = ?, offer_type = ?, price = ?, discount_percent = ?, expires_at = ?, offer_url = ?, is_demo = 0 WHERE id = ?',
+    'UPDATE food_offers SET title = ?, description = ?, offer_type = ?, price = ?, discount_percent = ?, expires_at = ?, offer_url = ?, old_price = ?, image_url = ?, is_demo = 0, expired_at = NULL WHERE id = ?',
   );
 
   let inserted = 0;
@@ -1985,7 +1903,7 @@ function saveStoreFoodOffers(db, storeSlug, offers) {
       const title = String(o.title || '').replace(/\s+/g, ' ').trim();
       if (!title) continue;
       const desc = o.description ? String(o.description).replace(/\s+/g, ' ').trim() : null;
-      const offerType = String(o.offer_type || 'Promotie').trim();
+      const offerType = String(o.offer_type || 'Promoție').trim();
       const price = o.price !== null && o.price !== undefined && Number.isFinite(Number(o.price))
         ? Number(Number(o.price).toFixed(2))
         : null;
@@ -1995,26 +1913,29 @@ function saveStoreFoodOffers(db, storeSlug, offers) {
       const expiresAt = o.expires_at ? String(o.expires_at).trim() : null;
       const offerUrl = o.offer_url ? String(o.offer_url).trim() : null;
 
+      const oldPrice = o.old_price ?? null;
+      const imageUrl = o.image_url || null;
+
       let existing = offerUrl ? findByUrl.get(store.id, offerUrl) : null;
       if (!existing) existing = findByTitle.get(store.id, title);
 
       if (existing) {
-        updateStmt.run(title, desc, offerType, price, discount, expiresAt, offerUrl, existing.id);
+        updateStmt.run(title, desc, offerType, price, discount, expiresAt, offerUrl, oldPrice, imageUrl, existing.id);
         activeIds.push(existing.id);
         updated++;
       } else {
-        const res = insertStmt.run(store.id, title, desc, offerType, price, discount, expiresAt, offerUrl);
+        const res = insertStmt.run(store.id, title, desc, offerType, price, discount, expiresAt, offerUrl, oldPrice, imageUrl);
         activeIds.push(Number(res.lastInsertRowid));
         inserted++;
       }
     }
 
-    let deletedExpired = 0;
+    let expired = 0;
     if (activeIds.length > 0) {
       const placeholders = activeIds.map(() => '?').join(', ');
-      deletedExpired = db
+      expired = db
         .prepare(
-          'DELETE FROM food_offers WHERE store_id = ? AND is_demo = 0 AND id NOT IN (' + placeholders + ')',
+          "UPDATE food_offers SET expired_at = datetime('now') WHERE store_id = ? AND is_demo = 0 AND expired_at IS NULL AND id NOT IN (" + placeholders + ')',
         )
         .run(store.id, ...activeIds).changes;
     }
@@ -2022,7 +1943,7 @@ function saveStoreFoodOffers(db, storeSlug, offers) {
     db.exec('COMMIT;');
     console.log(
       '[OK] ' + store.name + ' (food_offers): ' + inserted + ' inserate, ' + updated + ' actualizate, ' +
-        deletedDemo + ' demo sterse' + (deletedExpired ? ', ' + deletedExpired + ' expirate sterse' : ''),
+        deletedDemo + ' demo sterse' + ', ' + expired + ' expirate',
     );
   } catch (err) {
     db.exec('ROLLBACK;');
@@ -2091,184 +2012,615 @@ async function fetchTacoBellFoodOffers() {
 }
 
 
-async function fetchKfcFoodOffers() {
-  const url = 'https://kfc.ro/ofertepebune/__data.json';
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      Accept: 'application/json',
-      'Accept-Language': 'ro-RO,ro;q=0.9,en;q=0.8',
-    },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) {
-    throw new Error('KFC ofertepebune a raspuns cu status ' + res.status);
-  }
-  const json = await res.json();
-  const n0 = json && Array.isArray(json.nodes) ? json.nodes[0] : null;
-  if (!n0 || !Array.isArray(n0.data) || !n0.data[0]) return [];
+function parseKfcOffers(json) {
+  const data = json?.nodes?.[0]?.data;
+  const raw = data?.[0] ? resolveDevalue(data, data[0].offers)?.data : null;
+  // Structura schimbata nu inseamna "0 oferte": aruncam ca sa nu stergem ofertele salvate
+  if (!Array.isArray(raw)) throw new Error('Structura neasteptata in KFC /ofertepebune/__data.json');
 
-  const offersObj = resolveDevalue(n0.data, n0.data[0].offers);
-  const raw = offersObj && Array.isArray(offersObj.data) ? offersObj.data : [];
-  const offers = [];
-
-  for (const item of raw) {
-    const a = item && item.attributes ? item.attributes : item;
-    if (!a || !a.title) continue;
-    const title = String(a.title).replace(/\s+/g, ' ').trim();
+  const offers = raw.map((item) => {
+    const a = item?.attributes || item;
+    const title = String(a?.title || '').replace(/\s+/g, ' ').trim();
+    if (!title) return null;
     const desc = extractRichText(a.description || a.productDescription) || null;
     const slug = String(a.slug || '').trim();
-    offers.push({
+    return {
       title,
       description: desc,
       offer_type: detectFoodOfferType(title, desc),
       price: null,
       discount_percent: null,
       expires_at: null,
-      offer_url: slug ? 'https://kfc.ro/ofertepebune/' + slug : 'https://kfc.ro/ofertepebune',
-    });
-  }
+      offer_url: 'https://kfc.ro/ofertepebune' + (slug ? '/' + slug : '#' + encodeURIComponent(item.id || title)),
+    };
+  }).filter(Boolean);
+  if (raw.length > 0 && offers.length === 0) throw new Error('KFC: oferte fara titlu, format necunoscut.');
   return offers;
 }
 
+async function fetchKfcFoodOffers() {
+  const res = await fetch('https://kfc.ro/ofertepebune/__data.json', {
+    headers: { 'User-Agent': REQUEST_HEADERS['User-Agent'], Accept: 'application/json' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    throw new Error('KFC ofertepebune a raspuns cu status ' + res.status);
+  }
+  return parseKfcOffers(await res.json());
+}
+
+// Burger King: ofertele, pozele si produsele vin din CMS-ul public Sanity; preturile din POS (gateway RBI).
+// Ambele sunt cele folosite de burgerking.ro/ro/rewards/offers si nu cer autentificare.
+const BK_SANITY_URL = 'https://czqk28jt.apicdn.sanity.io/v2023-08-01/data/query/prod_bk_ro';
+const BK_GATEWAY_URL = 'https://euc1-prod-bk-gateway.rbictg.com/graphql';
+
+const BK_OFFERS_QUERY = `*[_id == "feature-loyalty-offers-ui-singleton"][0].sortedSystemwideOffers[]->{
+  _id, testOnly,
+  "title": name.ro[0].children[0].text,
+  "description": description.ro[].children[].text,
+  "image": localizedImage.ro.app.asset->url,
+  "combos": incentives[]->{
+    "plu": vendorConfigs.partner.constantPlu,
+    "slots": options[]->{ minAmount, "options": options[].option->{
+      "plu": vendorConfigs.partner.constantPlu,
+      "variants": options[].option->vendorConfigs.partner.constantPlu
+    } }
+  }
+}`;
+
+async function fetchBkJson(url, init) {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('Burger King a raspuns cu status ' + res.status);
+  const json = await res.json();
+  if (json.errors) throw new Error('Burger King: ' + json.errors[0].message);
+  return json;
+}
+
+function bkGateway(query, variables) {
+  return fetchBkJson(BK_GATEWAY_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-ui-region': 'RO', 'x-ui-language': 'ro' },
+    body: JSON.stringify({ query, variables }),
+  });
+}
+
+// Pretul vechi = suma celor mai ieftine variante din fiecare slot; daca lipseste un pret, nu inventam reducere
+function buildBurgerKingOffers(cmsOffers, prices) {
+  return cmsOffers.filter((o) => o && o.title && o.testOnly !== true).map((o) => {
+    const combo = o.combos?.[0];
+    const price = prices.get(combo?.plu) ?? null;
+    const slotPrices = (combo?.slots || []).map((slot) => {
+      const found = (slot.options || [])
+        .flatMap((opt) => [opt?.plu, ...(opt?.variants || [])])
+        .map((plu) => prices.get(plu))
+        .filter((p) => p > 0);
+      return found.length ? Math.min(...found) * (slot.minAmount || 1) : null;
+    });
+    const sum = slotPrices.length && !slotPrices.includes(null) ? slotPrices.reduce((a, b) => a + b, 0) : null;
+    const oldPrice = price !== null && sum > price ? Number(sum.toFixed(2)) : null;
+    const title = o.title.replace(/\s+/g, ' ').trim();
+    const description = (o.description || []).join(' ').trim() || null;
+
+    return {
+      title,
+      description,
+      offer_type: detectFoodOfferType(title, description),
+      price,
+      old_price: oldPrice,
+      discount_percent: oldPrice ? Math.round((1 - price / oldPrice) * 100) : null,
+      expires_at: null,
+      image_url: o.image || null,
+      offer_url: 'https://www.burgerking.ro/ro/rewards/offers#' + o._id,
+    };
+  });
+}
 
 async function fetchBurgerKingFoodOffers() {
-  const filePath = path.join(process.cwd(), 'data', 'burger-king-offers.json');
-  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  return Array.isArray(raw) ? raw : [];
+  const cms = (await fetchBkJson(BK_SANITY_URL + '?query=' + encodeURIComponent(BK_OFFERS_QUERY))).result;
+  if (!Array.isArray(cms)) throw new Error('Structura neasteptata in CMS-ul Burger King.');
+  if (cms.length === 0) return [];
+
+  const needed = cms.flatMap((o) => (o?.combos || []).map((c) => c?.plu)).filter(Boolean);
+  // shortcut: preturile sunt din restaurantele din Bucuresti (primul gasit castiga); pentru alte orase, preturi per restaurant
+  const nearby = await bkGateway(
+    'query($i:RestaurantsInput){restaurants(input:$i){nodes{storeId}}}',
+    { i: { first: 15, filter: 'NEARBY', coordinates: { userLat: 44.43, userLng: 26.1, searchRadius: 30000 } } },
+  );
+  const prices = new Map();
+  for (const { storeId } of nearby.data.restaurants.nodes) {
+    const menu = await bkGateway('query($s:ID!){plus(storeId:$s serviceMode:pickup){plu price}}', { s: storeId });
+    for (const p of menu.data.plus || []) {
+      const lei = Number(p.price) / 100;
+      if (lei > 0 && !prices.has(p.plu)) prices.set(p.plu, lei);
+    }
+    if (prices.size && needed.every((plu) => prices.has(plu))) break;
+  }
+  if (!needed.some((plu) => prices.has(plu))) throw new Error('Burger King: niciun pret disponibil. Nu modific baza de date.');
+
+  return buildBurgerKingOffers(cms, prices);
+}
+
+function expireStoreFoodOffers(db, storeSlug) {
+  const store = db.prepare('SELECT id FROM stores WHERE slug = ?').get(storeSlug);
+  db.prepare('DELETE FROM food_offers WHERE store_id = ? AND is_demo = 1').run(store.id);
+  return db
+    .prepare("UPDATE food_offers SET expired_at = datetime('now') WHERE store_id = ? AND expired_at IS NULL")
+    .run(store.id).changes;
+}
+
+// ---------- Magazine adaugate in decembrie 2026 ----------
+
+const BROWSER_HEADERS = {
+  'User-Agent': REQUEST_HEADERS['User-Agent'],
+  Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'ro-RO,ro;q=0.9,en;q=0.8',
+};
+const MAX_PER_FEED = 120;
+
+async function fetchOk(url, init = {}) {
+  const res = await fetch(url, {
+    ...init,
+    headers: { ...BROWSER_HEADERS, ...init.headers },
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!res.ok) throw Object.assign(new Error(url + ' a raspuns cu status ' + res.status), { status: res.status });
+  return res;
+}
+
+// Pastreaza doar reducerile reale cu poza si link; altfel null
+function toSaleItem({ oldPrice, newPrice, ...item }) {
+  const discountPercent = Math.round((1 - newPrice / oldPrice) * 100);
+  if (!(newPrice > 0 && oldPrice > newPrice && discountPercent >= 1)) return null;
+  if (discountPercent > 75) return null; // la aceste magazine, aproape sigur o greseala de pret
+  if (!/^https:\/\//.test(item.image_url || '') || !/^https:\/\//.test(item.product_url || '')) return null;
+  return {
+    gender: null,
+    ...item,
+    old_price: Number(oldPrice.toFixed(2)),
+    new_price: Number(newPrice.toFixed(2)),
+    discount_percent: discountPercent,
+  };
+}
+
+function uniqueItems(items) {
+  return [...new Map(items.filter(Boolean).map((i) => [i.external_id, i])).values()];
+}
+
+// Acelasi model in mai multe culori: adauga culoarea in nume
+function nameColorVariants(items) {
+  const counts = new Map();
+  for (const i of items) counts.set(i.name, (counts.get(i.name) || 0) + 1);
+  return items.map(({ _colorName, ...i }) =>
+    counts.get(i.name) > 1 && _colorName ? { ...i, name: i.name + ' (' + _colorName.toLowerCase() + ')' } : i,
+  );
+}
+
+// Inditex: ID-urile sunt magazinul si catalogul de Romania (alte ID-uri inseamna alta tara si alta moneda)
+const INDITEX_STORES = {
+  stradivarius: { site: 'https://www.stradivarius.com', ids: '55009573/50331065' },
+  'massimo-dutti': { site: 'https://www.massimodutti.com', ids: '35009473/30359501' },
+};
+
+// ID-urile categoriilor de reduceri se schimba la fiecare sezon, deci le cautam dupa nume
+function findInditexSaleCategories(categories) {
+  const ids = [];
+  const walk = (list, insideSale) => {
+    for (const c of list || []) {
+      const name = normalizeDmText(c.name);
+      const isSale = /soldari|reduceri|preturi speciale|special prices|\bsale\b/.test(name);
+      if (isSale || (insideSale && /toate|view all/.test(name))) ids.push(c.viewCategoryId || c.id);
+      walk(c.subcategories, isSale);
+    }
+  };
+  walk(categories, false);
+  return [...new Set(ids)];
+}
+
+async function fetchInditexProducts(slug) {
+  const { site, ids } = INDITEX_STORES[slug];
+  const query = 'appId=2&languageId=-21&locale=ro_RO';
+  const tree = await (await fetchOk(`${site}/itxrest/2/catalog/store/${ids}/category?typeCatalog=1&${query}`)).json();
+  const api = `${site}/itxrest/3/catalog/store/${ids}`;
+  const items = [];
+
+  for (const categoryId of findInditexSaleCategories(tree.categories)) {
+    const list = await fetchOk(`${api}/category/${categoryId}/product?showProducts=false&${query}`)
+      .then((res) => res.json())
+      .catch((err) => {
+        if (err.status === 404) return {}; // categorie ramasa in meniu, dar inchisa
+        throw err;
+      });
+    const productIds = (list.productIds || []).slice(0, 2 * MAX_PER_FEED);
+    for (let i = 0; i < productIds.length; i += 20) {
+      const batch = productIds.slice(i, i + 20).join('%2C');
+      const data = await (await fetchOk(`${api}/productsArray?categoryId=${categoryId}&productIds=${batch}&${query}`)).json();
+      for (const p of data.products || []) {
+        const bp = p.bundleProductSummaries?.[0] || p;
+        const offer = p.name && extractBershkaOffer(p, bp);
+        const path = p.productUrl || bp.productUrl;
+        if (!offer || !path) continue;
+        const guessed = guessHmSubcategoryFromName(p.name);
+        items.push(toSaleItem({
+          external_id: slug + '-' + p.id,
+          name: normalizeBershkaTitle(p.name),
+          subcategory: guessed !== 'Altele' ? guessed : mapPbSubcategory(p.familyName),
+          gender: mapBershkaGender(p.sectionNameEN),
+          image_url: extractBershkaImage(bp, offer.colorId),
+          product_url: `${site}/ro/${path}?cS=${offer.colorId}&pelement=${p.id}`,
+          oldPrice: offer.oldPrice,
+          newPrice: offer.newPrice,
+          _colorName: bp.detail?.colors?.find((c) => c.id === offer.colorId)?.name,
+        }));
+      }
+    }
+  }
+  return nameColorVariants(uniqueItems(items));
+}
+
+// Grupul LPP: catalogul vine ca JSON in pagina de reduceri
+const LPP_FEEDS = {
+  reserved: [
+    ['https://www.reserved.com/ro/ro/promotie/femei', 'femei'],
+    ['https://www.reserved.com/ro/ro/promotie/barbati', 'barbati'],
+  ],
+  cropp: [
+    ['https://www.cropp.com/ro/ro/promotii/pentru-ea/afisare-tot', 'femei'],
+    ['https://www.cropp.com/ro/ro/promotii/pentru-el/afisare-tot', 'barbati'],
+  ],
+  house: [
+    ['https://www.housebrand.com/ro/ro/sale/haine-pentru-femei/vezi-toate', 'femei'],
+    ['https://www.housebrand.com/ro/ro/sale/haine-pentru-barbati/vezi-toate', 'barbati'],
+  ],
+  mohito: [['https://www.mohito.com/ro/ro/sale', 'femei']],
+};
+const LPP_CRAWL_DELAY_MS = 10000; // cerut de robots.txt
+
+function parseLppPage(html, slug, gender) {
+  const catalog = html.indexOf('window.getCatalogData');
+  const list = catalog === -1 ? null : /\bproducts:\s*\[/.exec(html.slice(catalog));
+  if (!list) throw new Error(slug + ': pagina de reduceri are alta structura.');
+  const products = extractJson(html, catalog + list.index + list[0].length - 1);
+
+  return products.map((p) => {
+    const color = p.colorOptions?.find((c) => c.sku === p.sku);
+    if (color?.isInStock === false) return null;
+    return toSaleItem({
+      external_id: slug + '-' + p.id,
+      name: p.name,
+      subcategory: guessHmSubcategoryFromName(p.name),
+      gender,
+      image_url: p.images?.['850']?.front || p.firstPhoto?.sizes?.medium,
+      product_url: p.url,
+      // historyPrice = cel mai mic pret din ultimele 30 de zile; pretul taiat de magazin poate fi mai vechi
+      oldPrice: Math.min(p.historyPrice, parseDmPrice(p.price)),
+      newPrice: parseDmPrice(p.final_price),
+      _colorName: color?.color?.name,
+    });
+  });
+}
+
+async function fetchLppProducts(slug) {
+  const items = [];
+  for (const [url, gender] of LPP_FEEDS[slug]) {
+    if (items.length > 0) await new Promise((resolve) => setTimeout(resolve, LPP_CRAWL_DELAY_MS));
+    const page = parseLppPage(await (await fetchOk(url)).text(), slug, gender);
+    items.push(...page.filter(Boolean).slice(0, MAX_PER_FEED));
+  }
+  return nameColorVariants(uniqueItems(items));
+}
+
+function parseOfficeShoes(html, gender) {
+  return html.split('id="proid-').slice(1).map((card) => {
+    const link = /href="([^"]+)"\s+title="([^"]+)"\s+class="send-search"/i.exec(card);
+    const price = /data-old="([\d.]+)"\s+data-new="([\d.]+)"/.exec(card);
+    if (!link || !price) return null;
+    const name = decodeBasicHtml(link[2]);
+    const guessed = guessHmSubcategoryFromName(name.replace(/^Tommy Jeans/, ''));
+    return toSaleItem({
+      external_id: 'office-shoes-' + parseInt(card, 10),
+      name,
+      subcategory: ['Ghete', 'Adidași', 'Papuci'].includes(guessed) ? guessed : 'Încălțăminte',
+      gender,
+      image_url: /data-img-article-main="([^"]+)"/.exec(card)?.[1],
+      product_url: new URL(link[1]).href,
+      oldPrice: Number(price[1]),
+      newPrice: Number(price[2]),
+    });
+  });
+}
+
+async function fetchOfficeShoesProducts() {
+  const items = [];
+  for (const [path, gender] of [['dama/8531967', 'femei'], ['barbati/8532086', 'barbati']]) {
+    const res = await fetchOk(`https://www.officeshoes.ro/pantofi-discount-${path}/48/order_asc?page=2`);
+    items.push(...parseOfficeShoes(await res.text(), gender).filter(Boolean).slice(0, MAX_PER_FEED));
+  }
+  return uniqueItems(items);
+}
+
+// Magento: regular_price este pretul anterior al magazinului; PRP-ul sta separat, in msrp.
+// La pachete pretul taiat este suma produselor, nu un pret practicat, deci le sarim.
+async function fetchMagentoProducts(site, extraFields, toFields) {
+  const items = [];
+  for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+    const query = `{products(filter:{price:{from:"1"}},pageSize:50,currentPage:${page}){
+      page_info{total_pages}
+      items{sku name url_key url_suffix __typename stock_status small_image{url} categories{name} ${extraFields}
+        price_range{minimum_price{regular_price{value currency} final_price{value}}}}}}`;
+    const res = await fetchOk(site + '/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+    });
+    const json = await res.json();
+    if (!json.data?.products) throw new Error(site + ': ' + (json.errors?.[0]?.message || 'raspuns neasteptat'));
+    totalPages = json.data.products.page_info.total_pages;
+
+    for (const p of json.data.products.items) {
+      const { regular_price: old, final_price: now } = p.price_range.minimum_price;
+      if (!/^(Simple|Configurable)Product$/.test(p.__typename)) continue;
+      if (p.stock_status !== 'IN_STOCK' || old.currency !== 'RON') continue;
+      if (p.msrp && old.value > p.msrp - 1) continue; // pretul "anterior" este chiar PRP-ul
+      items.push(toSaleItem({
+        image_url: p.small_image?.url,
+        product_url: `${site}/${p.url_key}${p.url_suffix || ''}`,
+        oldPrice: old.value,
+        newPrice: now.value,
+        ...toFields(p),
+      }));
+    }
+  }
+  return uniqueItems(items);
+}
+
+function fetchTefalProducts() {
+  return fetchMagentoProducts('https://www.tefal.ro', 'msrp', (p) => ({
+    external_id: 'tefal-' + p.sku,
+    name: p.name.split(/, | - /)[0], // restul numelui sunt specificatii
+    subcategory: p.categories?.at(-1)?.name || 'Electrocasnice',
+  }));
+}
+
+// Numele este doar "Lotiune de corp"; parfumul apare numai la inceputul linkului
+function buildBbwName(name, urlKey) {
+  const type = name.toLowerCase().replace(/[ăâ]/g, 'a').replace(/î/g, 'i').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const end = urlKey.indexOf('-' + type);
+  if (end < 1) return name;
+  const scent = urlKey.slice(0, end).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  return name + ' ' + scent;
+}
+
+function fetchBathAndBodyWorksProducts() {
+  return fetchMagentoProducts('https://bathandbodyworks.ro', '', (p) => ({
+    external_id: 'bath-and-body-works-' + p.sku,
+    name: buildBbwName(p.name, p.url_key).replace('Balsam do ciała', 'Balsam de corp'), // netradus de magazin
+    subcategory: p.name,
+    gender: mapDmGender(p.name),
+  }));
+}
+
+async function fetchShopifyProducts(site, slug, skip, toFields) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const { products } = await (await fetchOk(`${site}/products.json?limit=250&page=${page}`)).json();
+    for (const p of products) {
+      const variant = pickBestIstyleVariant(p.variants?.filter((v) => v.available));
+      if (!variant || skip(p)) continue;
+      items.push(toSaleItem({
+        external_id: slug + '-' + p.id,
+        name: p.title.trim(),
+        image_url: p.images?.[0]?.src,
+        product_url: `${site}/products/${encodeURIComponent(p.handle)}`,
+        oldPrice: Number(variant.compare_at_price),
+        newPrice: Number(variant.price),
+        ...toFields(p),
+      }));
+    }
+    if (products.length < 250) return uniqueItems(items);
+  }
+}
+
+function mapHomeTechSubcategory(type, title) {
+  const s = normalizeDmText(type + ' ' + title);
+  if (/accessories|\bkit\b|lavet|perie|pungi|solutie|carp[ae]|\bmop roborock/.test(s)) return 'Accesorii';
+  if (/mower|tuns iarba/.test(s)) return 'Roboți de tuns iarba';
+  if (/purif/.test(s)) return 'Purificatoare de aer';
+  if (/robot|dreame? (x|l|f|aqua)\d/.test(s)) return 'Aspiratoare robot';
+  if (/vacuum|aspirator|dreame? [ghntz]\d/.test(s)) return 'Aspiratoare verticale';
+  if (/airstyle|pocket|dazzle|personal care/.test(s)) return 'Îngrijirea părului';
+  return 'Electrocasnice mici';
+}
+
+// La pachete (bundle, seturi cadou) pretul taiat este suma produselor, nu un pret practicat
+const isBundle = (p) => /bundle|aktionspreis/i.test(p.title);
+const homeTechFields = (p) => ({ subcategory: mapHomeTechSubcategory(p.product_type, p.title) });
+
+function fetchLoccitaneProducts() {
+  return fetchShopifyProducts(
+    'https://ro.loccitane.com',
+    'loccitane',
+    (p) => p.tags.includes('Colectie_Cadouri'),
+    (p) => ({ subcategory: mapDmSubcategory(p.title), gender: mapDmGender(p.title) }),
+  );
+}
+
+function parseYvesRocher(html) {
+  const cards = [...html.matchAll(/data-yr-product-card-payload>([\s\S]*?)<\/script>/g)];
+  return cards.map(([, json]) => {
+    const { props, attributes } = JSON.parse(json);
+    if (!props.isPurchasable || !props.price?.original || !props.price.discounted) return null;
+    const url = attributes['data-product-url'];
+    const lei = (text) => parseFloat(text.replace(/,/g, ''));
+    const path = new URL(url).pathname;
+    const section = path.split('/')[1];
+    const range = props.productRange?.name;
+    let name = props.cardTitle.productName;
+    // "Apa de toaleta 100 ml" nu spune care parfum este
+    if (section === 'parfum' && range && !name.toLowerCase().includes(range.toLowerCase())) name += ' ' + range;
+    return toSaleItem({
+      external_id: 'yves-rocher-' + props.productCode,
+      name,
+      subcategory: section === 'c' ? mapDmSubcategory(name) : toReadableTitle(section.replaceAll('-', ' ')),
+      gender: mapDmGender(name + ' ' + path.replace('masculine', 'masculin')),
+      image_url: props.media?.src,
+      product_url: url,
+      oldPrice: lei(props.price.original),
+      newPrice: lei(props.price.discounted),
+    });
+  });
+}
+
+async function fetchYvesRocherProducts() {
+  const site = 'https://www.yves-rocher.ro';
+  const home = await (await fetchOk(site + '/')).text();
+  // codul campaniei se schimba (sales-06, ...), deci il luam din meniu
+  const sale = /href="[^"]*(\/c\/sales-[\w-]+)"/.exec(home)?.[1];
+  if (!sale) throw new Error('Yves Rocher nu are acum o pagina de reduceri.');
+  const items = [];
+  for (let page = 0, totalPages = 1; page < totalPages; page++) {
+    const html = await (await fetchOk(`${site}${sale}?page=${page}`)).text();
+    totalPages = Number(/totalPages\\?"\s*:\s*(\d+)/.exec(html)?.[1] || 1);
+    items.push(...parseYvesRocher(html));
+  }
+  return uniqueItems(items);
+}
+
+async function fetchFlormarProducts() {
+  const res = await fetchOk('https://flormar.ro/wp-json/wc/store/v1/products?on_sale=true&per_page=100');
+  return uniqueItems((await res.json()).map((p) => {
+    const unit = 10 ** p.prices.currency_minor_unit;
+    if (!p.is_in_stock) return null;
+    return toSaleItem({
+      external_id: 'flormar-' + p.id,
+      name: decodeBasicHtml(p.name),
+      subcategory: mapDmSubcategory(p.name + ' ' + p.categories.map((c) => c.name).join(' ')),
+      gender: mapDmGender(p.name),
+      image_url: p.images?.[0]?.src,
+      product_url: p.permalink,
+      oldPrice: Number(p.prices.regular_price) / unit,
+      newPrice: Number(p.prices.price) / unit,
+    });
+  }));
+}
+
+const PRODUCT_FETCHERS = {
+  zara: fetchZaraProducts,
+  bershka: fetchBershkaProducts,
+  'pull-and-bear': fetchPullAndBearProducts,
+  hm: fetchHmProducts,
+  nike: fetchNikeProducts,
+  reserved: () => fetchLppProducts('reserved'),
+  cropp: () => fetchLppProducts('cropp'),
+  house: () => fetchLppProducts('house'),
+  mohito: () => fetchLppProducts('mohito'),
+  stradivarius: () => fetchInditexProducts('stradivarius'),
+  'massimo-dutti': () => fetchInditexProducts('massimo-dutti'),
+  'office-shoes': fetchOfficeShoesProducts,
+  istyle: fetchIstyleProducts,
+  altex: fetchAltexProducts,
+  tefal: fetchTefalProducts,
+  dreame: () => fetchShopifyProducts('https://ro.dreametech.com', 'dreame', isBundle, homeTechFields),
+  roborock: () => fetchShopifyProducts('https://ro.roborock.com', 'roborock', isBundle, homeTechFields),
+  douglas: fetchDouglasProducts,
+  dm: fetchDmProducts,
+  'bath-and-body-works': fetchBathAndBodyWorksProducts,
+  'yves-rocher': fetchYvesRocherProducts,
+  flormar: fetchFlormarProducts,
+  loccitane: fetchLoccitaneProducts,
+};
+
+const FOOD_FETCHERS = {
+  'taco-bell': fetchTacoBellFoodOffers,
+  kfc: fetchKfcFoodOffers,
+  'burger-king': fetchBurgerKingFoodOffers,
+};
+
+// Magazinele noi apar in baza la primul sync, fara seed (seed-ul ar aduce inapoi produse demo)
+function registerStores(db) {
+  const addCategory = db.prepare('INSERT INTO categories (slug, name, type) VALUES (?, ?, ?) ON CONFLICT(slug) DO NOTHING');
+  const addStore = db.prepare(`
+    INSERT INTO stores (category_id, slug, name, official_url)
+    VALUES ((SELECT id FROM categories WHERE slug = ?), ?, ?, ?) ON CONFLICT(slug) DO NOTHING
+  `);
+  for (const c of CATEGORIES) addCategory.run(c.slug, c.name, c.type);
+  for (const s of STORES) addStore.run(s.categorySlug, s.slug, s.name, s.officialUrl);
+}
+
+// Ofertele expirate raman 90 de zile (istoric de pret); cele din favorite sau cos, pana le scoate utilizatorul
+function purgeExpired(db) {
+  for (const [table, column] of [['products', 'product_id'], ['food_offers', 'food_offer_id']]) {
+    db.prepare(`
+      DELETE FROM ${table}
+      WHERE expired_at < datetime('now', '-90 days')
+        AND id NOT IN (SELECT ${column} FROM favorite_items WHERE ${column} IS NOT NULL)
+        AND id NOT IN (SELECT ${column} FROM cart_items WHERE ${column} IS NOT NULL)
+    `).run();
+  }
+}
+
+async function syncStore(db, slug) {
+  if (PRODUCT_FETCHERS[slug]) {
+    saveStoreProducts(db, slug, await PRODUCT_FETCHERS[slug]());
+    return;
+  }
+  const offers = await FOOD_FETCHERS[slug]();
+  // KFC si Burger King pot avea legitim 0 oferte active
+  if (offers.length === 0 && slug !== 'taco-bell') {
+    console.log(`[${slug}] 0 oferte active (${expireStoreFoodOffers(db, slug)} expirate).`);
+  } else {
+    saveStoreFoodOffers(db, slug, offers);
+  }
 }
 
 async function main() {
   const db = initDb();
   ensureSyncColumns(db);
+  registerStores(db);
 
-  console.log('Sincronizare Zara...');
-  try {
-    const zaraItems = await fetchZaraProducts();
-    saveStoreProducts(db, 'zara', zaraItems);
-  } catch (err) {
-    console.error('[EROARE Zara]', err.message);
-  }
+  // ex: node src/sync.js douglas dm (fara argumente: toate magazinele)
+  const all = [...Object.keys(PRODUCT_FETCHERS), ...Object.keys(FOOD_FETCHERS)];
+  const only = process.argv.slice(2);
+  const unknown = only.filter((slug) => !all.includes(slug));
+  if (unknown.length > 0) throw new Error('Magazine necunoscute: ' + unknown.join(', '));
 
-  console.log('Sincronizare Bershka...');
-  try {
-    const bershkaItems = await fetchBershkaProducts();
-    saveStoreProducts(db, 'bershka', bershkaItems);
-  } catch (err) {
-    console.error('[EROARE Bershka]', err.message);
-  }
-
-  console.log('Sincronizare Pull&Bear...');
-  try {
-    const pbItems = await fetchPullAndBearProducts();
-    saveStoreProducts(db, "pull-and-bear", pbItems);
-  } catch (err) {
-    console.error('[EROARE Pull&Bear]', err.message);
-  }
-
-  console.log('Sincronizare H&M...');
-  try {
-    const hmItems = await fetchHmProducts();
-    saveStoreProducts(db, 'hm', hmItems);
-  } catch (err) {
-    console.error('[EROARE H&M]', err.message);
-  }
-
-  console.log('Sincronizare Nike...');
-  try {
-    const nikeItems = await fetchNikeProducts();
-    saveStoreProducts(db, 'nike', nikeItems);
-  } catch (err) {
-    console.error('[EROARE Nike]', err.message);
-  }
-
-  console.log('Sincronizare iSTYLE...');
-  try {
-    const istyleItems = await fetchIstyleProducts();
-    saveStoreProducts(db, 'istyle', istyleItems);
-  } catch (err) {
-    console.error('[EROARE iSTYLE]', err.message);
-  }
-
-  console.log('Sincronizare Altex...');
-  try {
-    const altexItems = await fetchAltexProducts();
-    saveStoreProducts(db, 'altex', altexItems);
-  } catch (err) {
-    console.error('[EROARE Altex]', err.message);
-  }
-
-  console.log('Sincronizare Sephora...');
-  try {
-    const sephoraItems = await fetchSephoraProducts();
-    if (Array.isArray(sephoraItems) && sephoraItems.length > 0) {
-      saveStoreProducts(db, 'sephora', sephoraItems);
+  // In paralel: fiecare magazin are alt server, iar salvarea in baza este sincrona
+  const failed = [];
+  await Promise.all((only.length ? only : all).map(async (slug) => {
+    try {
+      await syncStore(db, slug);
+      db.prepare("UPDATE stores SET synced_at = datetime('now') WHERE slug = ?").run(slug);
+    } catch (err) {
+      failed.push(slug);
+      console.error(`[EROARE ${slug}]`, err.message);
     }
-  } catch (err) {
-    console.error('[EROARE Sephora]', err.message);
-  }
+  }));
+  purgeExpired(db);
 
-  console.log('Sincronizare Douglas...');
-  try {
-    const douglasItems = await fetchDouglasProducts();
-    saveStoreProducts(db, 'douglas', douglasItems);
-  } catch (err) {
-    console.error('[EROARE Douglas]', err.message);
-  }
-
-  console.log('Sincronizare dm...');
-  try {
-    const dmItems = await fetchDmProducts();
-    saveStoreProducts(db, 'dm', dmItems);
-  } catch (err) {
-    console.error('[EROARE dm]', err.message);
-  }
-  console.log('Sincronizare Taco Bell (food_offers)...');
-  try {
-    const tacoOffers = await fetchTacoBellFoodOffers();
-    saveStoreFoodOffers(db, 'taco-bell', tacoOffers);
-    const tbStore = db.prepare("SELECT id FROM stores WHERE slug = 'taco-bell'").get();
-    if (tbStore) {
-      const rm = db.prepare('DELETE FROM products WHERE store_id = ?').run(tbStore.id).changes;
-      if (rm > 0) console.log('[Taco Bell] Sters ' + rm + ' produse puse din greseala in products.');
-    }
-  } catch (err) {
-    console.error('[EROARE Taco Bell]', err.message);
-  }
-
-  console.log('Sincronizare KFC (food_offers)...');
-  try {
-    const kfcOffers = await fetchKfcFoodOffers();
-    if (kfcOffers.length > 0) {
-      saveStoreFoodOffers(db, 'kfc', kfcOffers);
-    } else {
-      const kfcStore = db.prepare("SELECT id FROM stores WHERE slug = 'kfc'").get();
-      if (kfcStore) {
-        const rm = db.prepare('DELETE FROM food_offers WHERE store_id = ?').run(kfcStore.id).changes;
-        console.log('[KFC] 0 oferte active pe ofertepebune (' + rm + ' vechi/demo sterse).');
-      }
-    }
-  } catch (err) {
-    console.error('[EROARE KFC]', err.message);
-  }
-
-  console.log('Sincronizare Burger King (food_offers)...');
-  try {
-    const bkOffers = await fetchBurgerKingFoodOffers();
-    if (bkOffers.length > 0) {
-      saveStoreFoodOffers(db, 'burger-king', bkOffers);
-    } else {
-      console.log('[Burger King] 0 oferte relevante dupa filtrare.');
-    }
-  } catch (err) {
-    console.error('[EROARE Burger King]', err.message);
-  }
-
-  console.log('Sincronizare terminata.');
+  console.log('Sincronizare terminata.' + (failed.length ? ' Neactualizate (au ramas datele vechi): ' + failed.join(', ') : ''));
+  if (failed.length) process.exitCode = 1;
 }
 
-main().catch((err) => {
-  console.error('[EROARE SYNC]', err.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('[EROARE SYNC]', err.message);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  parseKfcOffers,
+  buildBurgerKingOffers,
+  mapIstyleSubcategory,
+  buildAltexProductUrl,
+  extractDouglasPrices,
+  toSaleItem,
+  findInditexSaleCategories,
+  parseLppPage,
+  buildBbwName,
+  registerStores,
+  ensureSyncColumns,
+  saveStoreProducts,
+  purgeExpired,
+  PRODUCT_FETCHERS,
+  FOOD_FETCHERS,
+};

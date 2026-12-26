@@ -70,6 +70,7 @@ function getCartWithSummary(db, userId) {
         p.new_price,
         p.discount_percent AS product_discount_percent,
         p.product_url,
+        COALESCE(p.expired_at, fo.expired_at) AS expired_at,
         fo.title AS offer_title,
         fo.description AS offer_description,
         fo.offer_type,
@@ -100,7 +101,9 @@ function getCartWithSummary(db, userId) {
 
   const items = rows.map((row) => {
     const quantity = Number.isFinite(Number(row.quantity)) ? Number(row.quantity) : 0;
-    totalQuantity += quantity;
+    // ofertele expirate raman in lista, dar nu mai intra in total
+    const countedQuantity = row.expired_at ? 0 : quantity;
+    totalQuantity += countedQuantity;
 
     if (row.item_type === 'food_offer') {
       const parsedOfferPrice =
@@ -108,8 +111,8 @@ function getCartWithSummary(db, userId) {
       const safePrice = Number.isFinite(parsedOfferPrice) && parsedOfferPrice >= 0 ? parsedOfferPrice : 0;
       const lineTotal = round2(safePrice * quantity);
 
-      totalOriginalPrice += safePrice * quantity;
-      totalPrice += safePrice * quantity;
+      totalOriginalPrice += safePrice * countedQuantity;
+      totalPrice += safePrice * countedQuantity;
 
       return {
         id: row.id,
@@ -117,6 +120,7 @@ function getCartWithSummary(db, userId) {
         product_id: null,
         food_offer_id: row.food_offer_id,
         quantity,
+        expired_at: row.expired_at,
         name: row.offer_title,
         description: row.offer_description,
         offer_type: row.offer_type,
@@ -148,9 +152,9 @@ function getCartWithSummary(db, userId) {
     const lineTotal = newPrice * quantity;
     const lineSavings = unitSavings * quantity;
 
-    totalOriginalPrice += lineOriginalTotal;
-    totalPrice += lineTotal;
-    totalSavings += lineSavings;
+    totalOriginalPrice += oldPrice * countedQuantity;
+    totalPrice += newPrice * countedQuantity;
+    totalSavings += unitSavings * countedQuantity;
 
     return {
       id: row.id,
@@ -158,6 +162,7 @@ function getCartWithSummary(db, userId) {
       product_id: row.product_id,
       food_offer_id: null,
       quantity,
+      expired_at: row.expired_at,
       name: row.product_name,
       subcategory: row.subcategory,
       gender: row.gender,
@@ -227,14 +232,14 @@ router.post('/', (req, res, next) => {
 
     if (quantity === null) {
       return res.status(400).json({
-        error: `Cantitatea trebuie sa fie un numar intreg intre 1 si ${MAX_QUANTITY}.`,
+        error: `Cantitatea trebuie să fie un număr întreg între 1 și ${MAX_QUANTITY}.`,
       });
     }
 
     const db = getDb();
-    const productExists = db.prepare('SELECT id FROM products WHERE id = ?').get(productId);
+    const productExists = db.prepare('SELECT id FROM products WHERE id = ? AND expired_at IS NULL').get(productId);
     if (!productExists) {
-      return res.status(404).json({ error: 'Produsul nu a fost gasit.' });
+      return res.status(404).json({ error: 'Produsul nu a fost găsit.' });
     }
 
     const existing = db
@@ -252,7 +257,7 @@ router.post('/', (req, res, next) => {
       );
 
       return res.status(200).json({
-        message: 'Cantitatea produsului din cos a fost actualizata.',
+        message: 'Cantitatea produsului din coș a fost actualizată.',
         ...getCartWithSummary(db, req.user.id),
       });
     }
@@ -262,7 +267,7 @@ router.post('/', (req, res, next) => {
     ).run(req.user.id, productId, quantity);
 
     return res.status(201).json({
-      message: 'Produsul a fost adaugat in cos.',
+      message: 'Produsul a fost adăugat în coș.',
       ...getCartWithSummary(db, req.user.id),
     });
   } catch (err) {
@@ -285,7 +290,7 @@ router.patch('/:productId', (req, res, next) => {
     const quantity = parseQuantity(body.quantity, { allowZero: true });
     if (quantity === null) {
       return res.status(400).json({
-        error: `Cantitatea trebuie sa fie un numar intreg intre 0 si ${MAX_QUANTITY}.`,
+        error: `Cantitatea trebuie să fie un număr întreg între 0 și ${MAX_QUANTITY}.`,
       });
     }
 
@@ -297,7 +302,7 @@ router.patch('/:productId', (req, res, next) => {
       .get(req.user.id, productId);
 
     if (!existing) {
-      return res.status(404).json({ error: 'Produsul nu se afla in cos.' });
+      return res.status(404).json({ error: 'Produsul nu se află în coș.' });
     }
 
     if (quantity === 0) {
@@ -306,7 +311,7 @@ router.patch('/:productId', (req, res, next) => {
         req.user.id,
       );
       return res.status(200).json({
-        message: 'Produsul a fost sters din cos.',
+        message: 'Produsul a fost șters din coș.',
         ...getCartWithSummary(db, req.user.id),
       });
     }
@@ -318,7 +323,7 @@ router.patch('/:productId', (req, res, next) => {
     );
 
     return res.status(200).json({
-      message: 'Cantitatea produsului din cos a fost actualizata.',
+      message: 'Cantitatea produsului din coș a fost actualizată.',
       ...getCartWithSummary(db, req.user.id),
     });
   } catch (err) {
@@ -345,11 +350,11 @@ router.delete('/:productId', (req, res, next) => {
       .run(req.user.id, productId);
 
     if (result.changes === 0) {
-      return res.status(404).json({ error: 'Produsul nu se afla in cos.' });
+      return res.status(404).json({ error: 'Produsul nu se află în coș.' });
     }
 
     return res.status(200).json({
-      message: 'Produsul a fost sters din cos.',
+      message: 'Produsul a fost șters din coș.',
       ...getCartWithSummary(db, req.user.id),
     });
   } catch (err) {
@@ -367,7 +372,7 @@ router.delete('/', (req, res, next) => {
     db.prepare('DELETE FROM cart_items WHERE user_id = ?').run(req.user.id);
 
     return res.status(200).json({
-      message: 'Cosul a fost golit.',
+      message: 'Coșul a fost golit.',
       ...getCartWithSummary(db, req.user.id),
     });
   } catch (err) {

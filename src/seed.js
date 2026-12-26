@@ -20,31 +20,39 @@ const CATEGORIES = [
 ];
 
 const STORES = [
-  // Haine si incaltaminte (6 magazine)
+  // Haine si incaltaminte (12 magazine)
   { categorySlug: 'haine', slug: 'zara', name: 'Zara', officialUrl: 'https://www.zara.com/ro/' },
   { categorySlug: 'haine', slug: 'hm', name: 'H&M', officialUrl: 'https://www2.hm.com/ro_ro/index.html' },
   { categorySlug: 'haine', slug: 'pull-and-bear', name: 'Pull&Bear', officialUrl: 'https://www.pullandbear.com/ro/' },
   { categorySlug: 'haine', slug: 'bershka', name: 'Bershka', officialUrl: 'https://www.bershka.com/ro/' },
   { categorySlug: 'haine', slug: 'nike', name: 'Nike', officialUrl: 'https://www.nike.com/ro/' },
-  { categorySlug: 'haine', slug: 'adidas', name: 'Adidas', officialUrl: 'https://www.adidas.ro/' },
+  { categorySlug: 'haine', slug: 'reserved', name: 'Reserved', officialUrl: 'https://www.reserved.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'cropp', name: 'Cropp', officialUrl: 'https://www.cropp.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'house', name: 'House', officialUrl: 'https://www.housebrand.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'mohito', name: 'Mohito', officialUrl: 'https://www.mohito.com/ro/ro/' },
+  { categorySlug: 'haine', slug: 'stradivarius', name: 'Stradivarius', officialUrl: 'https://www.stradivarius.com/ro/' },
+  { categorySlug: 'haine', slug: 'massimo-dutti', name: 'Massimo Dutti', officialUrl: 'https://www.massimodutti.com/ro/' },
+  { categorySlug: 'haine', slug: 'office-shoes', name: 'Office Shoes', officialUrl: 'https://www.officeshoes.ro/' },
 
-  // Tehnologie (4 magazine)
+  // Tehnologie (5 magazine)
   { categorySlug: 'tehnologie', slug: 'istyle', name: 'iStyle', officialUrl: 'https://istyle.ro/' },
   { categorySlug: 'tehnologie', slug: 'altex', name: 'Altex', officialUrl: 'https://altex.ro/' },
-  { categorySlug: 'tehnologie', slug: 'media-galaxy', name: 'Media Galaxy', officialUrl: 'https://mediagalaxy.ro/' },
-  { categorySlug: 'tehnologie', slug: 'samsung', name: 'Samsung', officialUrl: 'https://www.samsung.com/ro/' },
+  { categorySlug: 'tehnologie', slug: 'tefal', name: 'Tefal Home & Cook', officialUrl: 'https://www.tefal.ro/' },
+  { categorySlug: 'tehnologie', slug: 'dreame', name: 'Dreame', officialUrl: 'https://ro.dreametech.com/' },
+  { categorySlug: 'tehnologie', slug: 'roborock', name: 'Roborock', officialUrl: 'https://ro.roborock.com/' },
 
-  // Cosmetice si ingrijire (3 magazine)
-  { categorySlug: 'cosmetice', slug: 'sephora', name: 'Sephora', officialUrl: 'https://www.sephora.ro/' },
+  // Cosmetice si ingrijire (6 magazine)
   { categorySlug: 'cosmetice', slug: 'douglas', name: 'Douglas', officialUrl: 'https://www.douglas.ro/' },
   { categorySlug: 'cosmetice', slug: 'dm', name: 'DM', officialUrl: 'https://www.dm.ro/' },
+  { categorySlug: 'cosmetice', slug: 'bath-and-body-works', name: 'Bath & Body Works', officialUrl: 'https://bathandbodyworks.ro/' },
+  { categorySlug: 'cosmetice', slug: 'yves-rocher', name: 'Yves Rocher', officialUrl: 'https://www.yves-rocher.ro/' },
+  { categorySlug: 'cosmetice', slug: 'flormar', name: 'Flormar', officialUrl: 'https://flormar.ro/' },
+  { categorySlug: 'cosmetice', slug: 'loccitane', name: "L'Occitane", officialUrl: 'https://ro.loccitane.com/' },
 
-  // Mancare (5 magazine)
-  { categorySlug: 'mancare', slug: 'mcdonalds', name: "McDonald's", officialUrl: 'https://www.mcdonalds.ro/' },
+  // Mancare (3 magazine)
   { categorySlug: 'mancare', slug: 'kfc', name: 'KFC', officialUrl: 'https://www.kfc.ro/' },
   { categorySlug: 'mancare', slug: 'burger-king', name: 'Burger King', officialUrl: 'https://www.burgerking.ro/' },
   { categorySlug: 'mancare', slug: 'taco-bell', name: 'Taco Bell', officialUrl: 'https://www.taco-bell.ro/' },
-  { categorySlug: 'mancare', slug: 'subway', name: 'Subway', officialUrl: 'https://www.subway.com/ro-RO' },
 ];
 
 const DUMMY_CATEGORY_MAP = {
@@ -89,64 +97,6 @@ function futureDateIso(daysFromNow) {
 
 function buildFoodOffersByStore() {
   return {
-    mcdonalds: [
-      {
-        title: '1+1 Big Mac Sandvis',
-        description: 'Cumperi un Big Mac si primesti inca unul gratuit in aplicatie.',
-        offer_type: '1+1',
-        price: 19,
-        discount_percent: 50,
-        expires_at: futureDateIso(10),
-      },
-      {
-        title: 'Combo McMenu + Cartofi Mari',
-        description: 'McChicken Meniu mediu cu upgrade la cartofi mari si bautura racoritoare.',
-        offer_type: 'Combo',
-        price: 29,
-        discount_percent: 25,
-        expires_at: futureDateIso(14),
-      },
-      {
-        title: 'Meniu Smart Sub 25 RON',
-        description: 'Double Cheeseburger, cartofi mici si bautura 0.25L.',
-        offer_type: 'Promotie',
-        price: 21,
-        discount_percent: 20,
-        expires_at: futureDateIso(21),
-      },
-      {
-        title: 'Voucher -30% Comanda McCafe',
-        description: 'Reducere la orice cafea sau desert McCafe intre orele 08:00 si 12:00.',
-        offer_type: 'Voucher',
-        price: null,
-        discount_percent: 30,
-        expires_at: futureDateIso(18),
-      },
-      {
-        title: '6 McNuggets + Sos Gratuit',
-        description: 'Cutie de 6 McNuggets la pret redus cu un sos la alegere inclus.',
-        offer_type: 'Promotie',
-        price: 17,
-        discount_percent: 22,
-        expires_at: futureDateIso(7),
-      },
-      {
-        title: '1+1 McFlurry Oreo',
-        description: 'Doua portii McFlurry Oreo la pretul uneia singure.',
-        offer_type: '1+1',
-        price: 14,
-        discount_percent: 50,
-        expires_at: futureDateIso(12),
-      },
-      {
-        title: 'Combo Family Box 20 Nuggets',
-        description: '20 McNuggets, 2 portii cartofi medii si 2 sosuri.',
-        offer_type: 'Combo',
-        price: 49,
-        discount_percent: 28,
-        expires_at: futureDateIso(25),
-      },
-    ],
     kfc: [
       {
         title: '1+1 Twister Clasic',
@@ -167,7 +117,7 @@ function buildFoodOffersByStore() {
       {
         title: 'Box 5 Hot Wings + Cartofi',
         description: 'Cutie rapida cu 5 aripioare picante si cartofi medii.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 23,
         discount_percent: 20,
         expires_at: futureDateIso(11),
@@ -199,7 +149,7 @@ function buildFoodOffersByStore() {
       {
         title: '3 Crispy Strips + Sos Usturoi',
         description: 'Gustare crocanta la pret promotional.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 18,
         discount_percent: 25,
         expires_at: futureDateIso(8),
@@ -225,7 +175,7 @@ function buildFoodOffersByStore() {
       {
         title: 'Big King + Inele de Ceapa',
         description: 'Big King insotit de o portie medie de onion rings.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 24,
         discount_percent: 23,
         expires_at: futureDateIso(6),
@@ -275,7 +225,7 @@ function buildFoodOffersByStore() {
       {
         title: 'Burrito Supreme + Bautura',
         description: 'Burrito Supreme cu sos smantana si bautura 0.4L.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 24,
         discount_percent: 20,
         expires_at: futureDateIso(8),
@@ -299,60 +249,10 @@ function buildFoodOffersByStore() {
       {
         title: 'Cinnamon Twists la 8 RON',
         description: 'Desertul crocant cu scortisoara la pret special.',
-        offer_type: 'Promotie',
+        offer_type: 'Promoție',
         price: 8,
         discount_percent: 33,
         expires_at: futureDateIso(27),
-      },
-    ],
-    subway: [
-      {
-        title: '1+1 Sub 15 cm Pui Teriyaki',
-        description: 'Cumperi un Sub de 15 cm Pui Teriyaki si il primesti pe al doilea gratuit.',
-        offer_type: '1+1',
-        price: 23,
-        discount_percent: 50,
-        expires_at: futureDateIso(11),
-      },
-      {
-        title: 'Combo Sub 30 cm + Cookie + Bautura',
-        description: 'Italian BMT de 30 cm, un cookie proaspat si bautura 0.5L.',
-        offer_type: 'Combo',
-        price: 36,
-        discount_percent: 22,
-        expires_at: futureDateIso(19),
-      },
-      {
-        title: 'Sub of the Day 15 cm',
-        description: 'Sandvisul zilei de 15 cm la pret promotional in fiecare zi.',
-        offer_type: 'Promotie',
-        price: 19,
-        discount_percent: 21,
-        expires_at: futureDateIso(30),
-      },
-      {
-        title: 'Voucher -25% la Salata Custom',
-        description: 'Alege ingredientele preferate si beneficiaza de reducere.',
-        offer_type: 'Voucher',
-        price: null,
-        discount_percent: 25,
-        expires_at: futureDateIso(16),
-      },
-      {
-        title: 'Combo Wrap + Chipsuri',
-        description: 'Wrap cu pui crispy, legume proaspete si punga de chipsuri.',
-        offer_type: 'Combo',
-        price: 24,
-        discount_percent: 18,
-        expires_at: futureDateIso(9),
-      },
-      {
-        title: '1+1 Cookie Ciocolata',
-        description: 'Doua cookie-uri calde cu bucati de ciocolata la pret de unul.',
-        offer_type: '1+1',
-        price: 7,
-        discount_percent: 50,
-        expires_at: futureDateIso(21),
       },
     ],
   };
@@ -682,6 +582,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  CATEGORIES,
+  STORES,
   seedDatabase,
   USD_TO_RON_RATE,
   SNAPSHOT_PATH,
