@@ -69,7 +69,7 @@ function getDefaultFilters(type) {
   }
   return {
     q: '',
-    subcategory: 'toate',
+    subcategory: [],
     gender: 'toate',
     minPrice: '',
     maxPrice: '',
@@ -96,9 +96,7 @@ function countActiveFilters(values, type) {
     return count;
   }
 
-  if (values.subcategory && String(values.subcategory).toLowerCase() !== 'toate') {
-    count += 1;
-  }
+  count += values.subcategory?.length || 0;
   if (values.gender && String(values.gender).toLowerCase() !== 'toate') {
     count += 1;
   }
@@ -261,22 +259,25 @@ function renderFilterPanel({ type, initialFilters, filterValues, isOpen, escapeH
             value="${escapeHtml(filterValues.q)}"
           />
         </div>
-        <div class="filter-field">
-          <label for="filter-subcategory">Subcategorie</label>
-          <select id="filter-subcategory" name="subcategory">
-            <option value="toate"${filterValues.subcategory === 'toate' ? ' selected' : ''}>Toate</option>
-            ${subcategories
-              .map(
-                (opt) =>
-                  `<option value="${escapeHtml(opt)}"${
-                    String(filterValues.subcategory).toLowerCase() === String(opt).toLowerCase()
-                      ? ' selected'
-                      : ''
-                  }>${escapeHtml(opt)}</option>`,
-              )
-              .join('')}
-          </select>
-        </div>
+        ${
+          subcategories.length > 0
+            ? `
+              <fieldset class="filter-field filter-chips">
+                <legend>Categorii (poti alege mai multe)</legend>
+                <div class="chip-list">
+                  ${subcategories
+                    .map(
+                      (opt) =>
+                        `<label class="chip"><input type="checkbox" name="subcategory" value="${escapeHtml(opt)}"${
+                          filterValues.subcategory.includes(opt) ? ' checked' : ''
+                        } /><span>${escapeHtml(opt)}</span></label>`,
+                    )
+                    .join('')}
+                </div>
+              </fieldset>
+            `
+            : ''
+        }
         ${
           genders.length > 0
             ? `
@@ -656,7 +657,7 @@ export async function renderStorePage(slug, ctx) {
     }
     return {
       q: String(fd.get('q') || '').trim(),
-      subcategory: String(fd.get('subcategory') || 'toate'),
+      subcategory: fd.getAll('subcategory').map(String),
       gender: fd.has('gender') ? String(fd.get('gender') || 'toate') : 'toate',
       minPrice: String(fd.get('minPrice') || '').trim(),
       maxPrice: String(fd.get('maxPrice') || '').trim(),

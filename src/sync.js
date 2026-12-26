@@ -1173,17 +1173,20 @@ const ISTYLE_HEADERS = {
   Referer: 'https://istyle.ro/collections/promo',
 };
 
-function mapIstyleSubcategory(productType, title) {
-  const t = (productType || '').toLowerCase();
-  const n = (title || '').toLowerCase();
+const ISTYLE_ACCESSORY_RE =
+  /husa|carcasa|bumper|folie|cablu|incarcator|adaptor|priza|curea|snur|breloc|geanta|mousepad|tastatura|mouse\b|pencil|case\b|cover|charger|cable|adapter|accesori/;
 
-  if (t.includes('iphone') || n.includes('iphone')) return 'iPhone';
-  if (t.includes('macbook') || t.includes('imac') || t.includes('mac mini') || t.includes('mac studio') || n.includes('macbook')) return 'Mac';
-  if (t.includes('ipad') || n.includes('ipad')) return 'iPad';
-  if (t.includes('watch') || n.includes('watch')) return 'Apple Watch';
-  if (t.includes('airpods') || n.includes('airpods') || t.includes('beats')) return 'Audio';
-  if (t.includes('case') || t.includes('cover') || t.includes('charger') || t.includes('cable') || t.includes('adapter')) return 'Accesorii';
-  return (productType && productType.trim()) || 'Tehnologie';
+function mapIstyleSubcategory(productType, title) {
+  // titlul conteaza doar fara product_type: "Husa pentru iPhone" nu este un iPhone
+  const s = String(productType || '').trim().toLowerCase() || String(title || '').toLowerCase();
+
+  if (ISTYLE_ACCESSORY_RE.test(s)) return 'Accesorii';
+  if (s.includes('iphone')) return 'iPhone';
+  if (s.includes('macbook') || s.includes('imac') || s === 'mac' || s.includes('mac mini') || s.includes('mac studio')) return 'Mac';
+  if (s.includes('ipad')) return 'iPad';
+  if (s.includes('watch')) return 'Apple Watch';
+  if (s.includes('airpods') || s.includes('beats')) return 'Audio';
+  return String(productType || '').trim() || 'Tehnologie';
 }
 
 function pickBestIstyleVariant(variants) {
@@ -1305,13 +1308,13 @@ function buildAltexImageUrl(raw) {
   return 'https://lcdn.altex.ro/' + s;
 }
 
-function buildAltexProductUrl(raw) {
+function buildAltexProductUrl(raw, sku) {
   const s = String(raw || '').trim();
-  if (!s) return null;
   if (/^https?:\/\//i.test(s)) return s;
-  const clean = s.replace(/^\/+/, '');
-  if (clean.startsWith('cpd/')) return 'https://altex.ro/' + clean;
-  return 'https://altex.ro/cpd/' + clean + '/';
+  const slug = s.replace(/^\/+|\/+$/g, '');
+  const code = String(sku || '').trim();
+  if (!slug || !code) return null;
+  return 'https://altex.ro/' + slug + '/cpd/' + encodeURIComponent(code) + '/';
 }
 
 function mapAltexSubcategory(fallbackLabel, name) {
@@ -1348,8 +1351,8 @@ async function fetchAltexProducts() {
 
     const res = await fetch(url, { headers: ALTEX_HEADERS });
     if (!res.ok) {
-      console.warn('[AVERTISMENT Altex] ' + cat.slug + ' -> status ' + res.status);
-      continue;
+      // oprim tot: cu o categorie lipsa, curatarea ar sterge produse care inca exista
+      throw new Error('Altex ' + cat.slug + ' a raspuns cu status ' + res.status);
     }
 
     const data = await res.json();
@@ -1375,7 +1378,7 @@ async function fetchAltexProducts() {
       if (seen.has(externalId)) continue;
 
       const imageUrl = buildAltexImageUrl(p.image);
-      const productUrl = buildAltexProductUrl(p.url);
+      const productUrl = buildAltexProductUrl(p.url, p.sku);
       if (!imageUrl || !productUrl) continue;
 
       const oldPrice = Number(oldPriceRaw.toFixed(2));
@@ -1406,8 +1409,8 @@ async function fetchAltexProducts() {
 }
 
 
-const DOUGLAS_MAX_PER_CATEGORY = 120;
-const DOUGLAS_MAX_PAGES = 4;
+const DOUGLAS_MAX_PRODUCTS = 240;
+const DOUGLAS_MAX_PAGES = 54; // toate paginile de reduceri; ne oprim la DOUGLAS_MAX_PRODUCTS
 const DOUGLAS_HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -1415,10 +1418,7 @@ const DOUGLAS_HEADERS = {
   'Accept-Language': 'ro-RO,ro;q=0.9,en;q=0.8',
 };
 
-const DOUGLAS_CATEGORIES = [
-  { url: 'https://www.douglas.ro/c/parfumuri/01/', defaultSubcat: 'Parfumuri', isPerfume: true },
-  { url: 'https://www.douglas.ro/c/machiaj/03/', defaultSubcat: 'Machiaj', isPerfume: false },
-];
+const DOUGLAS_SALE_URL = 'https://www.douglas.ro/ro/c/reduceri/05';
 
 function extractDouglasState(html) {
   const match = html.match(/<script[^>]*id=["']state-body["'][^>]*>([\s\S]*?)<\/script>/i);
@@ -1481,104 +1481,83 @@ function mapDouglasGender(text, isPerfume) {
   return isPerfume ? 'unisex' : 'femei';
 }
 
+// originalValue este PRP (pret recomandat de producator), nu un pret practicat: il ignoram.
+// Reducere reala = Douglas isi taie propriul pret anterior (lowestValue, minimul pe 30 de zile).
 function extractDouglasPrices(p) {
-  const priceObj = p?.price || {};
-  const newPriceRaw = Number(priceObj.value);
-  if (!Number.isFinite(newPriceRaw) || newPriceRaw <= 0) return null;
+  const newPrice = Number(p?.price?.value);
+  const oldPrice = Number(p?.price?.lowestValue);
+  if (!(newPrice > 0 && oldPrice > newPrice)) return null;
 
-  const newPrice = Number(newPriceRaw.toFixed(2));
-  const candidates = [
-    priceObj.oldValue,
-    priceObj.crossedValue,
-    priceObj.regularValue,
-    priceObj.wasValue,
-    priceObj.originalValue,
-    p?.variantOptions?.[0]?.priceData?.oldValue,
-  ]
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > newPrice);
+  const discountPercent = Math.min(100, Math.round(((oldPrice - newPrice) / oldPrice) * 100));
+  if (discountPercent < 1) return null;
 
-  const oldPrice = candidates.length > 0 ? Number(Math.max(...candidates).toFixed(2)) : newPrice;
-  const discountPercent =
-    oldPrice > newPrice
-      ? Math.min(100, Math.max(0, Math.round(((oldPrice - newPrice) / oldPrice) * 100)))
-      : 0;
-
-  return { oldPrice, newPrice, discountPercent };
+  return {
+    oldPrice: Number(oldPrice.toFixed(2)),
+    newPrice: Number(newPrice.toFixed(2)),
+    discountPercent,
+  };
 }
 
 async function fetchDouglasProducts() {
   const items = [];
   const seen = new Set();
 
-  for (const cat of DOUGLAS_CATEGORIES) {
-    let catCount = 0;
+  for (let page = 1; page <= DOUGLAS_MAX_PAGES && items.length < DOUGLAS_MAX_PRODUCTS; page++) {
+    const u = new URL(DOUGLAS_SALE_URL);
+    if (page > 1) u.searchParams.set('page', String(page)); // paginarea Douglas incepe de la 1
 
-    for (let page = 0; page < DOUGLAS_MAX_PAGES; page++) {
-      if (catCount >= DOUGLAS_MAX_PER_CATEGORY) break;
-
-      const u = new URL(cat.url);
-      if (page > 0) u.searchParams.set('page', String(page));
-
-      const res = await fetch(u.toString(), { headers: DOUGLAS_HEADERS });
-      if (!res.ok) {
-        if (page === 0) {
-          throw new Error('Douglas pagina ' + u.toString() + ' a raspuns cu status ' + res.status);
-        }
-        break;
-      }
-
-      const html = await res.text();
-      const state = extractDouglasState(html);
-      const products = state?.search?.result?.products;
-      if (!Array.isArray(products) || products.length === 0) break;
-
-      for (const p of products) {
-        if (catCount >= DOUGLAS_MAX_PER_CATEGORY) break;
-        if (!p || !p.code) continue;
-
-        if (p.stock?.stockLevelStatus === 'outOfStock') continue;
-
-        const externalId = 'douglas-' + p.code;
-        if (seen.has(externalId)) continue;
-
-        const prices = extractDouglasPrices(p);
-        if (!prices) continue;
-
-        const imgUrl = String(p?.images?.[0]?.url || '').trim();
-        if (!/^https?:\/\//i.test(imgUrl)) continue;
-
-        const relUrl = String(p?.url || '').trim();
-        const productUrl = /^https?:\/\//i.test(relUrl)
-          ? relUrl
-          : relUrl.startsWith('/')
-            ? 'https://www.douglas.ro' + relUrl
-            : 'https://www.douglas.ro/ro/p/' + (p.baseProduct || p.code);
-
-        seen.add(externalId);
-        catCount++;
-
-        const subcat = String(p?.classifications?.[0]?.name || cat.defaultSubcat).trim();
-        const combinedText = [p?.name, p?.description, subcat, relUrl].join(' ');
-
-        items.push({
-          external_id: externalId,
-          name: buildDouglasName(p, cat.defaultSubcat),
-          subcategory: subcat,
-          gender: mapDouglasGender(combinedText, cat.isPerfume),
-          image_url: imgUrlHiRes,
-          old_price: prices.oldPrice,
-          new_price: prices.newPrice,
-          discount_percent: prices.discountPercent,
-          product_url: productUrl,
-        });
-      }
-
-      const pagination = state?.search?.result?.pagination;
-      if (pagination && Number.isFinite(pagination.totalPages) && page + 1 >= pagination.totalPages) {
-        break;
-      }
+    const res = await fetch(u.toString(), { headers: DOUGLAS_HEADERS });
+    // o pagina lipsa opreste sync-ul, altfel curatarea ar sterge produse care inca exista
+    if (!res.ok) {
+      throw new Error('Douglas pagina ' + u.toString() + ' a raspuns cu status ' + res.status);
     }
+
+    const state = extractDouglasState(await res.text());
+    const products = state?.search?.result?.products;
+    if (!Array.isArray(products) || products.length === 0) break;
+
+    for (const p of products) {
+      if (items.length >= DOUGLAS_MAX_PRODUCTS) break;
+      if (!p || !p.code) continue;
+
+      if (p.stock?.stockLevelStatus === 'outOfStock') continue;
+
+      const externalId = 'douglas-' + p.code;
+      if (seen.has(externalId)) continue;
+
+      const prices = extractDouglasPrices(p);
+      if (!prices) continue;
+
+      const imgUrl = String(p?.images?.[0]?.url || '').trim();
+      if (!/^https?:\/\//i.test(imgUrl)) continue;
+
+      const relUrl = String(p?.url || '').trim();
+      const productUrl = /^https?:\/\//i.test(relUrl)
+        ? relUrl
+        : relUrl.startsWith('/')
+          ? 'https://www.douglas.ro' + relUrl
+          : 'https://www.douglas.ro/ro/p/' + (p.baseProduct || p.code);
+
+      seen.add(externalId);
+
+      const subcat = String(p?.classifications?.[0]?.name || 'Cosmetice').trim();
+      const combinedText = [p?.name, p?.description, subcat, relUrl].join(' ');
+
+      items.push({
+        external_id: externalId,
+        name: buildDouglasName(p, subcat),
+        subcategory: subcat,
+        gender: mapDouglasGender(combinedText, /parfum|toalet/i.test(subcat)),
+        image_url: imgUrl,
+        old_price: prices.oldPrice,
+        new_price: prices.newPrice,
+        discount_percent: prices.discountPercent,
+        product_url: productUrl,
+      });
+    }
+
+    const totalPages = state?.search?.result?.pagination?.totalPages;
+    if (Number.isFinite(totalPages) && page >= totalPages) break;
   }
 
   return items;
@@ -1711,8 +1690,8 @@ async function fetchDmProducts() {
           ? String(tile.images[0].tileSrc).trim()
           : '';
       if (!/^https?:\/\//i.test(imgUrl)) continue;
-      const imgUrlHiRes = imgUrl.replace("c_fit,h_320,w_320", "c_pad,b_white,h_800,w_800");
-      
+      // cadru 4:3 ca al cardului (altfel pozele inguste sunt marite si decupate); c_lpad nu mareste produsul
+      const imgUrlHiRes = imgUrl.replace('c_fit,h_320,w_320', 'c_lpad,b_white,h_900,w_1200');
 
       const selfPath = String(tile.self || '').trim();
       const productUrl = /^https?:\/\//i.test(selfPath)
@@ -1738,7 +1717,7 @@ async function fetchDmProducts() {
         name,
         subcategory: mapDmSubcategory(name),
         gender: mapDmGender(name),
-        image_url: imgUrl,
+        image_url: imgUrlHiRes,
         old_price: oldPrice,
         new_price: newPrice,
         discount_percent: discountPercent,
@@ -2081,79 +2060,85 @@ async function main() {
   const db = initDb();
   ensureSyncColumns(db);
 
-  console.log('Sincronizare Zara...');
-  try {
+  // ex: node src/sync.js douglas dm (fara argumente: toate magazinele)
+  const only = process.argv.slice(2);
+  const unknown = only.filter((slug) => !db.prepare('SELECT 1 FROM stores WHERE slug = ?').get(slug));
+  if (unknown.length > 0) throw new Error('Magazine necunoscute: ' + unknown.join(', '));
+  const wanted = (slug) => only.length === 0 || only.includes(slug);
+
+  if (wanted('zara')) try {
+    console.log('Sincronizare Zara...');
     const zaraItems = await fetchZaraProducts();
     saveStoreProducts(db, 'zara', zaraItems);
   } catch (err) {
     console.error('[EROARE Zara]', err.message);
   }
 
-  console.log('Sincronizare Bershka...');
-  try {
+  if (wanted('bershka')) try {
+    console.log('Sincronizare Bershka...');
     const bershkaItems = await fetchBershkaProducts();
     saveStoreProducts(db, 'bershka', bershkaItems);
   } catch (err) {
     console.error('[EROARE Bershka]', err.message);
   }
 
-  console.log('Sincronizare Pull&Bear...');
-  try {
+  if (wanted('pull-and-bear')) try {
+    console.log('Sincronizare Pull&Bear...');
     const pbItems = await fetchPullAndBearProducts();
     saveStoreProducts(db, "pull-and-bear", pbItems);
   } catch (err) {
     console.error('[EROARE Pull&Bear]', err.message);
   }
 
-  console.log('Sincronizare H&M...');
-  try {
+  if (wanted('hm')) try {
+    console.log('Sincronizare H&M...');
     const hmItems = await fetchHmProducts();
     saveStoreProducts(db, 'hm', hmItems);
   } catch (err) {
     console.error('[EROARE H&M]', err.message);
   }
 
-  console.log('Sincronizare Nike...');
-  try {
+  if (wanted('nike')) try {
+    console.log('Sincronizare Nike...');
     const nikeItems = await fetchNikeProducts();
     saveStoreProducts(db, 'nike', nikeItems);
   } catch (err) {
     console.error('[EROARE Nike]', err.message);
   }
 
-  console.log('Sincronizare iSTYLE...');
-  try {
+  if (wanted('istyle')) try {
+    console.log('Sincronizare iSTYLE...');
     const istyleItems = await fetchIstyleProducts();
     saveStoreProducts(db, 'istyle', istyleItems);
   } catch (err) {
     console.error('[EROARE iSTYLE]', err.message);
   }
 
-  console.log('Sincronizare Altex...');
-  try {
+  if (wanted('altex')) try {
+    console.log('Sincronizare Altex...');
     const altexItems = await fetchAltexProducts();
     saveStoreProducts(db, 'altex', altexItems);
   } catch (err) {
     console.error('[EROARE Altex]', err.message);
   }
 
-  console.log('Sincronizare Douglas...');
-  try {
+  if (wanted('douglas')) try {
+    console.log('Sincronizare Douglas...');
     const douglasItems = await fetchDouglasProducts();
     saveStoreProducts(db, 'douglas', douglasItems);
   } catch (err) {
     console.error('[EROARE Douglas]', err.message);
   }
 
-  console.log('Sincronizare dm...');
-  try {
+  if (wanted('dm')) try {
+    console.log('Sincronizare dm...');
     const dmItems = await fetchDmProducts();
     saveStoreProducts(db, 'dm', dmItems);
   } catch (err) {
     console.error('[EROARE dm]', err.message);
   }
-  console.log('Sincronizare Taco Bell (food_offers)...');
-  try {
+  if (wanted('taco-bell')) try {
+    console.log('Sincronizare Taco Bell (food_offers)...');
     const tacoOffers = await fetchTacoBellFoodOffers();
     saveStoreFoodOffers(db, 'taco-bell', tacoOffers);
     const tbStore = db.prepare("SELECT id FROM stores WHERE slug = 'taco-bell'").get();
@@ -2165,8 +2150,8 @@ async function main() {
     console.error('[EROARE Taco Bell]', err.message);
   }
 
-  console.log('Sincronizare KFC (food_offers)...');
-  try {
+  if (wanted('kfc')) try {
+    console.log('Sincronizare KFC (food_offers)...');
     const kfcOffers = await fetchKfcFoodOffers();
     if (kfcOffers.length > 0) {
       saveStoreFoodOffers(db, 'kfc', kfcOffers);
@@ -2181,8 +2166,8 @@ async function main() {
     console.error('[EROARE KFC]', err.message);
   }
 
-  console.log('Sincronizare Burger King (food_offers)...');
-  try {
+  if (wanted('burger-king')) try {
+    console.log('Sincronizare Burger King (food_offers)...');
     const bkOffers = await fetchBurgerKingFoodOffers();
     if (bkOffers.length > 0) {
       saveStoreFoodOffers(db, 'burger-king', bkOffers);
@@ -2196,7 +2181,11 @@ async function main() {
   console.log('Sincronizare terminata.');
 }
 
-main().catch((err) => {
-  console.error('[EROARE SYNC]', err.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('[EROARE SYNC]', err.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { mapIstyleSubcategory, buildAltexProductUrl, extractDouglasPrices };

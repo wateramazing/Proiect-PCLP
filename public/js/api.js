@@ -60,14 +60,13 @@ export async function getStores(categorySlug) {
 export async function getStoreItems(slug, params = {}) {
   const searchParams = new URLSearchParams();
   for (const [key, rawValue] of Object.entries(params || {})) {
-    if (rawValue === null || rawValue === undefined) {
-      continue;
+    // o lista devine parametru repetat
+    for (const entry of [rawValue].flat()) {
+      const value = String(entry ?? '').trim();
+      if (value !== '' && value.toLowerCase() !== 'toate') {
+        searchParams.append(key, value);
+      }
     }
-    const value = String(rawValue).trim();
-    if (value === '' || value.toLowerCase() === 'toate') {
-      continue;
-    }
-    searchParams.set(key, value);
   }
   const query = searchParams.toString();
   const suffix = query ? `?${query}` : '';

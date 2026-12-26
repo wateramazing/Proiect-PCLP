@@ -760,7 +760,7 @@ textarea {
 }
 
 .filter-panel {
-  padding: 16px;
+  padding: 20px;
   margin-bottom: 20px;
 }
 
@@ -771,7 +771,7 @@ textarea {
 .filter-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 18px 14px;
 }
 
 .filter-field {
@@ -806,6 +806,66 @@ textarea {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.filter-chips {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.filter-chips legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.filter-field .chip {
+  position: relative;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filter-field .chip input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.chip span {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.chip input:checked + span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.chip input:checked + span::before {
+  content: '\2713  ';
+}
+
+.chip input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .filter-actions {

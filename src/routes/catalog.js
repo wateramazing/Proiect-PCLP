@@ -323,10 +323,15 @@ router.get('/stores/:slug/items', optionalAuth, (req, res, next) => {
       params.push(`%${q.toLowerCase()}%`);
     }
 
-    const subcategory = normalizeFilterValue(req.query.subcategory);
-    if (!isAllValue(subcategory)) {
-      conditions.push('LOWER(subcategory) = LOWER(?)');
-      params.push(subcategory);
+    // ?subcategory=a&subcategory=b
+    const subcategories = [req.query.subcategory]
+      .flat()
+      .map(normalizeFilterValue)
+      .filter((value) => !isAllValue(value));
+    if (subcategories.length > 0) {
+      const placeholders = subcategories.map(() => 'LOWER(?)').join(', ');
+      conditions.push(`LOWER(subcategory) IN (${placeholders})`);
+      params.push(...subcategories);
     }
 
     const gender = normalizeFilterValue(req.query.gender);
@@ -404,7 +409,7 @@ router.get('/stores/:slug/items', optionalAuth, (req, res, next) => {
         cart_quantity: cartQuantities.get(item.id) || 0,
       }));
 
-    const subcategories = db
+    const allSubcategories = db
       .prepare(`
         SELECT DISTINCT subcategory
         FROM products
@@ -431,7 +436,7 @@ router.get('/stores/:slug/items', optionalAuth, (req, res, next) => {
       items,
       total: items.length,
       filters: {
-        subcategories,
+        subcategories: allSubcategories,
         genders,
       },
     });

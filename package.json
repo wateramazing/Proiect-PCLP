@@ -7,7 +7,7 @@
     "start": "node src/server.js",
     "seed": "node src/seed.js",
     "migrate": "node src/remove-stores.js",
-    "test": "node -e \"console.log('Test placeholder: va fi implementat la tichetul #9.')\"",
+    "test": "node --test",
     "sync": "node src/sync.js"
   },
   "dependencies": {

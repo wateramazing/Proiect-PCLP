@@ -12,14 +12,14 @@ Run from the repo root: the DB, snapshot and Burger King data paths resolve agai
 npm install
 cp .env.example .env   # JWT_SECRET is required; the server refuses to start without it
 npm run seed           # categories, stores and demo data (--refresh refetches DummyJSON: node src/seed.js --refresh)
-npm run sync           # replaces demo rows with real store data (network); needs a seeded DB
+npm run sync           # replaces demo rows with real store data (network); needs a seeded DB. Store slugs limit it: node src/sync.js douglas dm
 npm run migrate        # removes dropped stores from an existing DB (writes a backup first)
 npm start              # http://localhost:3000
 ```
 
 Node 22.13+ is needed for the built-in `node:sqlite`.
 
-There is no linter and there are no tests yet: `npm test` only prints a placeholder, `tests/` is empty and so is `.github/workflows/teste.yml`. The spec requires tests for filtering/sorting, validation and the main API/auth routes, run by GitHub Actions.
+There is no linter. `npm test` runs `node --test` on `tests/` (multi-category filtering, sync classification/price/link helpers). `.github/workflows/teste.yml` is still empty, and the spec requires validation and auth route tests run by GitHub Actions.
 
 ## Architecture
 
