@@ -222,6 +222,8 @@ router.get('/items', (req, res, next) => {
           fo.discount_percent,
           fo.expires_at,
           fo.offer_url,
+          fo.old_price,
+          fo.image_url,
           fo.is_demo,
           fo.created_at,
           s.name AS store_name,

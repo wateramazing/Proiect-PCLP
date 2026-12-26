@@ -1882,10 +1882,10 @@ function saveStoreFoodOffers(db, storeSlug, offers) {
     'SELECT id FROM food_offers WHERE store_id = ? AND is_demo = 0 AND title = ?',
   );
   const insertStmt = db.prepare(
-    'INSERT INTO food_offers (store_id, title, description, offer_type, price, discount_percent, expires_at, offer_url, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)',
+    'INSERT INTO food_offers (store_id, title, description, offer_type, price, discount_percent, expires_at, offer_url, old_price, image_url, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
   );
   const updateStmt = db.prepare(
-    'UPDATE food_offers SET title = ?, description = ?, offer_type = ?, price = ?, discount_percent = ?, expires_at = ?, offer_url = ?, is_demo = 0 WHERE id = ?',
+    'UPDATE food_offers SET title = ?, description = ?, offer_type = ?, price = ?, discount_percent = ?, expires_at = ?, offer_url = ?, old_price = ?, image_url = ?, is_demo = 0 WHERE id = ?',
   );
 
   let inserted = 0;
@@ -1912,15 +1912,18 @@ function saveStoreFoodOffers(db, storeSlug, offers) {
       const expiresAt = o.expires_at ? String(o.expires_at).trim() : null;
       const offerUrl = o.offer_url ? String(o.offer_url).trim() : null;
 
+      const oldPrice = o.old_price ?? null;
+      const imageUrl = o.image_url || null;
+
       let existing = offerUrl ? findByUrl.get(store.id, offerUrl) : null;
       if (!existing) existing = findByTitle.get(store.id, title);
 
       if (existing) {
-        updateStmt.run(title, desc, offerType, price, discount, expiresAt, offerUrl, existing.id);
+        updateStmt.run(title, desc, offerType, price, discount, expiresAt, offerUrl, oldPrice, imageUrl, existing.id);
         activeIds.push(existing.id);
         updated++;
       } else {
-        const res = insertStmt.run(store.id, title, desc, offerType, price, discount, expiresAt, offerUrl);
+        const res = insertStmt.run(store.id, title, desc, offerType, price, discount, expiresAt, offerUrl, oldPrice, imageUrl);
         activeIds.push(Number(res.lastInsertRowid));
         inserted++;
       }
@@ -2008,52 +2011,138 @@ async function fetchTacoBellFoodOffers() {
 }
 
 
-async function fetchKfcFoodOffers() {
-  const url = 'https://kfc.ro/ofertepebune/__data.json';
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      Accept: 'application/json',
-      'Accept-Language': 'ro-RO,ro;q=0.9,en;q=0.8',
-    },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) {
-    throw new Error('KFC ofertepebune a raspuns cu status ' + res.status);
-  }
-  const json = await res.json();
-  const n0 = json && Array.isArray(json.nodes) ? json.nodes[0] : null;
-  if (!n0 || !Array.isArray(n0.data) || !n0.data[0]) return [];
+function parseKfcOffers(json) {
+  const data = json?.nodes?.[0]?.data;
+  const raw = data?.[0] ? resolveDevalue(data, data[0].offers)?.data : null;
+  // Structura schimbata nu inseamna "0 oferte": aruncam ca sa nu stergem ofertele salvate
+  if (!Array.isArray(raw)) throw new Error('Structura neasteptata in KFC /ofertepebune/__data.json');
 
-  const offersObj = resolveDevalue(n0.data, n0.data[0].offers);
-  const raw = offersObj && Array.isArray(offersObj.data) ? offersObj.data : [];
-  const offers = [];
-
-  for (const item of raw) {
-    const a = item && item.attributes ? item.attributes : item;
-    if (!a || !a.title) continue;
-    const title = String(a.title).replace(/\s+/g, ' ').trim();
+  const offers = raw.map((item) => {
+    const a = item?.attributes || item;
+    const title = String(a?.title || '').replace(/\s+/g, ' ').trim();
+    if (!title) return null;
     const desc = extractRichText(a.description || a.productDescription) || null;
     const slug = String(a.slug || '').trim();
-    offers.push({
+    return {
       title,
       description: desc,
       offer_type: detectFoodOfferType(title, desc),
       price: null,
       discount_percent: null,
       expires_at: null,
-      offer_url: slug ? 'https://kfc.ro/ofertepebune/' + slug : 'https://kfc.ro/ofertepebune',
-    });
-  }
+      offer_url: 'https://kfc.ro/ofertepebune' + (slug ? '/' + slug : '#' + encodeURIComponent(item.id || title)),
+    };
+  }).filter(Boolean);
+  if (raw.length > 0 && offers.length === 0) throw new Error('KFC: oferte fara titlu, format necunoscut.');
   return offers;
 }
 
+async function fetchKfcFoodOffers() {
+  const res = await fetch('https://kfc.ro/ofertepebune/__data.json', {
+    headers: { 'User-Agent': REQUEST_HEADERS['User-Agent'], Accept: 'application/json' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    throw new Error('KFC ofertepebune a raspuns cu status ' + res.status);
+  }
+  return parseKfcOffers(await res.json());
+}
+
+// Burger King: ofertele, pozele si produsele vin din CMS-ul public Sanity; preturile din POS (gateway RBI).
+// Ambele sunt cele folosite de burgerking.ro/ro/rewards/offers si nu cer autentificare.
+const BK_SANITY_URL = 'https://czqk28jt.apicdn.sanity.io/v2023-08-01/data/query/prod_bk_ro';
+const BK_GATEWAY_URL = 'https://euc1-prod-bk-gateway.rbictg.com/graphql';
+
+const BK_OFFERS_QUERY = `*[_id == "feature-loyalty-offers-ui-singleton"][0].sortedSystemwideOffers[]->{
+  _id, testOnly,
+  "title": name.ro[0].children[0].text,
+  "description": description.ro[].children[].text,
+  "image": localizedImage.ro.app.asset->url,
+  "combos": incentives[]->{
+    "plu": vendorConfigs.partner.constantPlu,
+    "slots": options[]->{ minAmount, "options": options[].option->{
+      "plu": vendorConfigs.partner.constantPlu,
+      "variants": options[].option->vendorConfigs.partner.constantPlu
+    } }
+  }
+}`;
+
+async function fetchBkJson(url, init) {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('Burger King a raspuns cu status ' + res.status);
+  const json = await res.json();
+  if (json.errors) throw new Error('Burger King: ' + json.errors[0].message);
+  return json;
+}
+
+function bkGateway(query, variables) {
+  return fetchBkJson(BK_GATEWAY_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-ui-region': 'RO', 'x-ui-language': 'ro' },
+    body: JSON.stringify({ query, variables }),
+  });
+}
+
+// Pretul vechi = suma celor mai ieftine variante din fiecare slot; daca lipseste un pret, nu inventam reducere
+function buildBurgerKingOffers(cmsOffers, prices) {
+  return cmsOffers.filter((o) => o && o.title && o.testOnly !== true).map((o) => {
+    const combo = o.combos?.[0];
+    const price = prices.get(combo?.plu) ?? null;
+    const slotPrices = (combo?.slots || []).map((slot) => {
+      const found = (slot.options || [])
+        .flatMap((opt) => [opt?.plu, ...(opt?.variants || [])])
+        .map((plu) => prices.get(plu))
+        .filter((p) => p > 0);
+      return found.length ? Math.min(...found) * (slot.minAmount || 1) : null;
+    });
+    const sum = slotPrices.length && !slotPrices.includes(null) ? slotPrices.reduce((a, b) => a + b, 0) : null;
+    const oldPrice = price !== null && sum > price ? Number(sum.toFixed(2)) : null;
+    const title = o.title.replace(/\s+/g, ' ').trim();
+    const description = (o.description || []).join(' ').trim() || null;
+
+    return {
+      title,
+      description,
+      offer_type: detectFoodOfferType(title, description),
+      price,
+      old_price: oldPrice,
+      discount_percent: oldPrice ? Math.round((1 - price / oldPrice) * 100) : null,
+      expires_at: null,
+      image_url: o.image || null,
+      offer_url: 'https://www.burgerking.ro/ro/rewards/offers#' + o._id,
+    };
+  });
+}
 
 async function fetchBurgerKingFoodOffers() {
-  const filePath = path.join(process.cwd(), 'data', 'burger-king-offers.json');
-  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  return Array.isArray(raw) ? raw : [];
+  const cms = (await fetchBkJson(BK_SANITY_URL + '?query=' + encodeURIComponent(BK_OFFERS_QUERY))).result;
+  if (!Array.isArray(cms)) throw new Error('Structura neasteptata in CMS-ul Burger King.');
+  if (cms.length === 0) return [];
+
+  const needed = cms.flatMap((o) => (o?.combos || []).map((c) => c?.plu)).filter(Boolean);
+  // shortcut: preturile sunt din restaurantele din Bucuresti (primul gasit castiga); pentru alte orase, preturi per restaurant
+  const nearby = await bkGateway(
+    'query($i:RestaurantsInput){restaurants(input:$i){nodes{storeId}}}',
+    { i: { first: 15, filter: 'NEARBY', coordinates: { userLat: 44.43, userLng: 26.1, searchRadius: 30000 } } },
+  );
+  const prices = new Map();
+  for (const { storeId } of nearby.data.restaurants.nodes) {
+    const menu = await bkGateway('query($s:ID!){plus(storeId:$s serviceMode:pickup){plu price}}', { s: storeId });
+    for (const p of menu.data.plus || []) {
+      const lei = Number(p.price) / 100;
+      if (lei > 0 && !prices.has(p.plu)) prices.set(p.plu, lei);
+    }
+    if (prices.size && needed.every((plu) => prices.has(plu))) break;
+  }
+  if (!needed.some((plu) => prices.has(plu))) throw new Error('Burger King: niciun pret disponibil. Nu modific baza de date.');
+
+  return buildBurgerKingOffers(cms, prices);
+}
+
+function clearStoreFoodOffers(db, storeSlug) {
+  return db
+    .prepare('DELETE FROM food_offers WHERE store_id = (SELECT id FROM stores WHERE slug = ?)')
+    .run(storeSlug).changes;
 }
 
 async function main() {
@@ -2156,11 +2245,8 @@ async function main() {
     if (kfcOffers.length > 0) {
       saveStoreFoodOffers(db, 'kfc', kfcOffers);
     } else {
-      const kfcStore = db.prepare("SELECT id FROM stores WHERE slug = 'kfc'").get();
-      if (kfcStore) {
-        const rm = db.prepare('DELETE FROM food_offers WHERE store_id = ?').run(kfcStore.id).changes;
-        console.log('[KFC] 0 oferte active pe ofertepebune (' + rm + ' vechi/demo sterse).');
-      }
+      const rm = clearStoreFoodOffers(db, 'kfc');
+      console.log('[KFC] 0 oferte active pe ofertepebune (' + rm + ' vechi/demo sterse).');
     }
   } catch (err) {
     console.error('[EROARE KFC]', err.message);
@@ -2172,7 +2258,8 @@ async function main() {
     if (bkOffers.length > 0) {
       saveStoreFoodOffers(db, 'burger-king', bkOffers);
     } else {
-      console.log('[Burger King] 0 oferte relevante dupa filtrare.');
+      const rm = clearStoreFoodOffers(db, 'burger-king');
+      console.log('[Burger King] 0 oferte active (' + rm + ' vechi/demo sterse).');
     }
   } catch (err) {
     console.error('[EROARE Burger King]', err.message);
@@ -2188,4 +2275,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { mapIstyleSubcategory, buildAltexProductUrl, extractDouglasPrices };
+module.exports = { parseKfcOffers, buildBurgerKingOffers, mapIstyleSubcategory, buildAltexProductUrl, extractDouglasPrices };

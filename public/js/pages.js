@@ -1067,6 +1067,11 @@ export async function renderFavoritesPage(ctx) {
 
                   return `
                     <article class="card food-card">
+                      ${
+                        safeHttpUrl(offer.image_url)
+                          ? `<div class="product-media"><img src="${escapeHtml(safeHttpUrl(offer.image_url))}" alt="${escapeHtml(offer.title)}" class="product-image" loading="lazy" decoding="async" data-fallback-name="${escapeHtml(offer.title)}" /></div>`
+                          : ''
+                      }
                       <div class="food-card-top">
                         <div class="food-badges">
                           ${
@@ -1093,6 +1098,7 @@ export async function renderFavoritesPage(ctx) {
                         <h3 class="food-title">${escapeHtml(offer.title)}</h3>
                         ${offer.description ? `<p class="food-description">${escapeHtml(offer.description)}</p>` : ''}
                         <div class="food-meta-row">
+                          ${offer.old_price ? `<span class="price-old">${escapeHtml(formatRon(offer.old_price))}</span>` : ''}
                           ${priceText ? `<span class="food-price">${escapeHtml(priceText)}</span>` : ''}
                           ${expiresText ? `<span class="food-expiry">Expira la ${escapeHtml(expiresText)}</span>` : ''}
                         </div>

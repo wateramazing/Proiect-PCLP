@@ -70,6 +70,8 @@ function initSchema(db) {
       discount_percent INTEGER CHECK (discount_percent IS NULL OR discount_percent BETWEEN 0 AND 100),
       expires_at TEXT,
       offer_url TEXT,
+      old_price REAL,
+      image_url TEXT,
       is_demo INTEGER NOT NULL DEFAULT 1 CHECK (is_demo IN (0, 1)),
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (store_id) REFERENCES stores(id) ON DELETE CASCADE
@@ -147,6 +149,14 @@ function migrateSchema(db) {
   }
   if (!names.has('avatar_data')) {
     db.exec('ALTER TABLE users ADD COLUMN avatar_data TEXT;');
+  }
+
+  const offerNames = new Set(db.prepare('PRAGMA table_info(food_offers)').all().map((c) => c.name));
+  if (!offerNames.has('old_price')) {
+    db.exec('ALTER TABLE food_offers ADD COLUMN old_price REAL;');
+  }
+  if (!offerNames.has('image_url')) {
+    db.exec('ALTER TABLE food_offers ADD COLUMN image_url TEXT;');
   }
 }
 

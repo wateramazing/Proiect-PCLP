@@ -33,11 +33,11 @@ There is no linter. `npm test` runs `node --test` on `tests/` (multi-category fi
 ## Data pipeline
 
 - `seed.js` builds demo products from `date/dummyjson_snapshot.json` and hardcodes the food offers. It does not load `.env`, so a custom `DB_PATH` must be set in the shell.
-- `sync.js` has one fetcher per store, each isolated in its own `try` in `main()`, and saves with `is_demo = 0`. Burger King reads `data/burger-king-offers.json`.
-- Sync **deletes** rows missing from the latest fetch, which cascades to users' favorites and cart entries. KFC with zero results deletes all KFC offers.
+- `sync.js` has one fetcher per store, each isolated in its own `try` in `main()`, and saves with `is_demo = 0`. Burger King reads offers and images from its public Sanity CMS and prices from the RBI gateway (Bucharest restaurants).
+- Sync **deletes** rows missing from the latest fetch, which cascades to users' favorites and cart entries. KFC or Burger King with zero results deletes all of that store's offers.
 - Running `seed` after `sync` puts demo rows back into synced stores.
 
-`data/` holds manual sync inputs; `date/` ("data" in Romanian) holds the snapshot and the local database.
+`date/` ("data" in Romanian) holds the snapshot and the local database.
 
 ## Conventions
 

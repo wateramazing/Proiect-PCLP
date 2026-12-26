@@ -261,6 +261,8 @@ router.get('/stores/:slug/items', optionalAuth, (req, res, next) => {
             discount_percent,
             expires_at,
             offer_url,
+            old_price,
+            image_url,
             is_demo,
             created_at
           FROM food_offers
