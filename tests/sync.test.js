@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  mapIstyleSubcategory, buildAltexProductUrl, extractDouglasPrices, parseKfcOffers, buildBurgerKingOffers,
+  mapIstyleSubcategory, buildAltexProductUrl,
+  buildTacoBellImageUrl, extractDouglasPrices, parseKfcOffers, buildBurgerKingOffers,
   toSaleItem, findInditexSaleCategories, parseLppPage, buildBbwName, registerStores, ensureSyncColumns,
   saveStoreProducts, purgeExpired, PRODUCT_FETCHERS, FOOD_FETCHERS,
 } = require('../src/sync');
@@ -18,6 +19,11 @@ test('iSTYLE: accesoriile nu intra la iPhone', () => {
   assert.equal(mapIstyleSubcategory('Bumper', 'Carcasa Bumper pentru iPhone Air'), 'Accesorii');
   assert.equal(mapIstyleSubcategory('', 'Folie pentru iPhone 15'), 'Accesorii');
   assert.equal(mapIstyleSubcategory('Cantar inteligent', 'Cantar pentru iPhone'), 'Cantar inteligent');
+});
+
+test('Taco Bell: pozele au adresa completa', () => {
+  assert.equal(buildTacoBellImageUrl({ url: '/uploads/taco.png' }), 'https://api.taco-bell.ro/uploads/taco.png');
+  assert.equal(buildTacoBellImageUrl(null), null);
 });
 
 test('Altex: linkul contine codul produsului', () => {

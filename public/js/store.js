@@ -143,6 +143,7 @@ export function filtersToQuery(values, type, page = 1) {
   return toQuery({ ...Object.fromEntries(changed), ...(page > 1 ? { page } : {}) });
 }
 
+// Sortarea nu se numara: schimba ordinea, nu ascunde produse
 function countActiveFilters(values, type) {
   if (!values) {
     return 0;
@@ -153,9 +154,6 @@ function countActiveFilters(values, type) {
   }
   if (type === 'food') {
     if (values.offerType && String(values.offerType).toLowerCase() !== 'toate') {
-      count += 1;
-    }
-    if (values.sort && values.sort !== 'expires_asc') {
       count += 1;
     }
     return count;
@@ -172,9 +170,6 @@ function countActiveFilters(values, type) {
     count += 1;
   }
   if (values.minDiscount && String(values.minDiscount).toLowerCase() !== 'toate') {
-    count += 1;
-  }
-  if (values.sort && values.sort !== 'discount_desc') {
     count += 1;
   }
   return count;
@@ -290,17 +285,33 @@ function renderStoreHeader(store, category, total, ctx) {
   `;
 }
 
-function renderChips(legend, name, options, selected, escapeHtml) {
+const SORT_OPTIONS = {
+  products: [
+    ['discount_desc', 'Cea mai mare reducere'],
+    ['price_asc', 'Preț: de la mic la mare'],
+    ['price_desc', 'Preț: de la mare la mic'],
+    ['name_asc', 'Nume: A–Z'],
+  ],
+  food: [
+    ['expires_asc', 'Expiră cel mai curând'],
+    ['price_asc', 'Preț: de la mic la mare'],
+    ['newest', 'Cele mai noi'],
+  ],
+};
+
+// multiple: false = o singura alegere (radio)
+function renderChips({ legend, name, options, selected, escapeHtml, multiple = true, wide = false }) {
   if (options.length === 0) return '';
+  const chosen = [selected].flat().map((value) => String(value).toLowerCase());
   return `
-    <fieldset class="filter-field filter-chips">
-      <legend>${legend}</legend>
+    <fieldset class="filter-field filter-chips${wide ? ' is-wide' : ''}">
+      <legend>${legend}${multiple && options.length > 1 ? ' <span class="legend-hint">poți alege mai multe</span>' : ''}</legend>
       <div class="chip-list">
         ${options
           .map(
             ({ value, label }) =>
-              `<label class="chip"><input type="checkbox" name="${name}" value="${escapeHtml(value)}"${
-                selected.includes(value) ? ' checked' : ''
+              `<label class="chip"><input type="${multiple ? 'checkbox' : 'radio'}" name="${name}" value="${escapeHtml(value)}"${
+                chosen.includes(String(value).toLowerCase()) ? ' checked' : ''
               } /><span>${escapeHtml(label)}</span></label>`,
           )
           .join('')}
@@ -309,149 +320,79 @@ function renderChips(legend, name, options, selected, escapeHtml) {
   `;
 }
 
+function renderSearchField(label, placeholder, value, escapeHtml) {
+  return `
+    <div class="filter-field filter-field-search">
+      <label for="filter-q">${label}</label>
+      <input type="search" id="filter-q" name="q" placeholder="${placeholder}" value="${escapeHtml(value)}" />
+    </div>
+  `;
+}
+
+function renderPriceField(id, name, label, placeholder, value, escapeHtml) {
+  return `
+    <label for="${id}"><span>${label}</span>
+      <input type="number" id="${id}" name="${name}" min="0" step="1" inputmode="decimal" placeholder="${placeholder}" value="${escapeHtml(value)}" />
+    </label>
+  `;
+}
+
+// Sortarea si numarul de produse stau langa buton si se aplica imediat; in caseta raman doar filtrele.
 function renderFilterPanel({ kind, type, initialFilters, filterValues, isOpen, pageSize, escapeHtml }) {
   // la cautare, textul cautat este in header si nu se numara ca filtru
   const activeCount = countActiveFilters(kind === 'search' ? { ...filterValues, q: '' } : filterValues, type);
   const stores = kind !== 'store' && initialFilters?.stores?.length > 1 ? initialFilters.stores : [];
   const pageSizes = kind === 'store' ? [...PAGE_SIZES, 0] : PAGE_SIZES;
-  const subcategories = Array.isArray(initialFilters?.subcategories)
-    ? initialFilters.subcategories
-    : [];
-  const genders = Array.isArray(initialFilters?.genders) ? initialFilters.genders : [];
-  const offerTypes = Array.isArray(initialFilters?.offerTypes) ? initialFilters.offerTypes : [];
+  const list = (key) => (Array.isArray(initialFilters?.[key]) ? initialFilters[key] : []);
+  const same = (value) => ({ value, label: value });
+  const genders = list('genders');
+  const offerTypes = list('offerTypes');
 
   const fieldsMarkup =
     type === 'food'
       ? `
-        <div class="filter-field filter-field-search">
-          <label for="filter-q">Caută ofertă</label>
-          <input
-            type="search"
-            id="filter-q"
-            name="q"
-            placeholder="Ex: burger, meniu, cafea"
-            value="${escapeHtml(filterValues.q)}"
-          />
-        </div>
-        <div class="filter-field">
-          <label for="filter-offer-type">Tip ofertă</label>
-          <select id="filter-offer-type" name="offerType">
-            <option value="toate"${filterValues.offerType === 'toate' ? ' selected' : ''}>Toate</option>
-            ${offerTypes
-              .map(
-                (opt) =>
-                  `<option value="${escapeHtml(opt)}"${
-                    String(filterValues.offerType).toLowerCase() === String(opt).toLowerCase()
-                      ? ' selected'
-                      : ''
-                  }>${escapeHtml(opt)}</option>`,
-              )
-              .join('')}
-          </select>
-        </div>
-        <div class="filter-field">
-          <label for="filter-sort">Sortare</label>
-          <select id="filter-sort" name="sort">
-            <option value="expires_asc"${filterValues.sort === 'expires_asc' ? ' selected' : ''}>Expiră cel mai curând</option>
-            <option value="price_asc"${filterValues.sort === 'price_asc' ? ' selected' : ''}>Preț crescător</option>
-            <option value="newest"${filterValues.sort === 'newest' ? ' selected' : ''}>Cele mai noi</option>
-          </select>
-        </div>
+        ${renderSearchField('Caută ofertă', 'Ex: burger, meniu, cafea', filterValues.q, escapeHtml)}
+        ${renderChips({
+          legend: 'Tip de ofertă',
+          name: 'offerType',
+          options: [{ value: 'toate', label: 'Toate' }, ...offerTypes.map(same)],
+          selected: filterValues.offerType,
+          multiple: false,
+          escapeHtml,
+        })}
       `
       : `
-        ${
-          kind === 'search'
-            ? ''
-            : `
-              <div class="filter-field filter-field-search">
-                <label for="filter-q">Caută produs</label>
-                <input
-                  type="search"
-                  id="filter-q"
-                  name="q"
-                  placeholder="Caută după nume..."
-                  value="${escapeHtml(filterValues.q)}"
-                />
-              </div>
-            `
-        }
-        ${renderChips('Magazine (poți alege mai multe)', 'store', stores.map((s) => ({ value: s.slug, label: s.name })), filterValues.store, escapeHtml)}
-        ${renderChips('Categorii (poți alege mai multe)', 'subcategory', subcategories.map((s) => ({ value: s, label: s })), filterValues.subcategory, escapeHtml)}
-        ${renderChips('Noutăți', 'isNew', [{ value: '1', label: 'Doar produse noi azi' }], [filterValues.isNew], escapeHtml)}
+        ${kind === 'search' ? '' : renderSearchField('Caută produs', 'Caută după nume...', filterValues.q, escapeHtml)}
+        <fieldset class="filter-field filter-price">
+          <legend>Preț (RON)</legend>
+          <div class="price-range">
+            ${renderPriceField('filter-min-price', 'minPrice', 'De la', '0', filterValues.minPrice, escapeHtml)}
+            ${renderPriceField('filter-max-price', 'maxPrice', 'Până la', 'Orice', filterValues.maxPrice, escapeHtml)}
+          </div>
+        </fieldset>
+        ${renderChips({
+          legend: 'Reducere de cel puțin',
+          name: 'minDiscount',
+          options: [{ value: 'toate', label: 'Oricât' }, ...['20', '30', '50'].map((value) => ({ value, label: `${value}%` }))],
+          selected: filterValues.minDiscount,
+          multiple: false,
+          escapeHtml,
+        })}
         ${
           genders.length > 0
-            ? `
-              <div class="filter-field">
-                <label for="filter-gender">Gen / Secțiune</label>
-                <select id="filter-gender" name="gender">
-                  <option value="toate"${filterValues.gender === 'toate' ? ' selected' : ''}>Toate</option>
-                  ${genders
-                    .map(
-                      (opt) =>
-                        `<option value="${escapeHtml(opt)}"${
-                          String(filterValues.gender).toLowerCase() === String(opt).toLowerCase()
-                            ? ' selected'
-                            : ''
-                        }>${escapeHtml(GENDER_LABELS[opt] || opt)}</option>`,
-                    )
-                    .join('')}
-                </select>
-              </div>
-            `
+            ? renderChips({
+                legend: 'Pentru cine',
+                name: 'gender',
+                options: [{ value: 'toate', label: 'Toți' }, ...genders.map((value) => ({ value, label: GENDER_LABELS[value] || value }))],
+                selected: filterValues.gender,
+                multiple: false,
+                escapeHtml,
+              })
             : ''
         }
-        <div class="filter-field">
-          <label for="filter-min-price">Preț minim (RON)</label>
-          <input
-            type="number"
-            id="filter-min-price"
-            name="minPrice"
-            min="0"
-            step="1"
-            inputmode="decimal"
-            placeholder="0"
-            value="${escapeHtml(filterValues.minPrice)}"
-          />
-        </div>
-        <div class="filter-field">
-          <label for="filter-max-price">Preț maxim (RON)</label>
-          <input
-            type="number"
-            id="filter-max-price"
-            name="maxPrice"
-            min="0"
-            step="1"
-            inputmode="decimal"
-            placeholder="Orice"
-            value="${escapeHtml(filterValues.maxPrice)}"
-          />
-        </div>
-        <div class="filter-field">
-          <label for="filter-min-discount">Reducere minimă</label>
-          <select id="filter-min-discount" name="minDiscount">
-            <option value="toate"${filterValues.minDiscount === 'toate' ? ' selected' : ''}>Toate</option>
-            <option value="20"${String(filterValues.minDiscount) === '20' ? ' selected' : ''}>&ge; 20%</option>
-            <option value="30"${String(filterValues.minDiscount) === '30' ? ' selected' : ''}>&ge; 30%</option>
-            <option value="50"${String(filterValues.minDiscount) === '50' ? ' selected' : ''}>&ge; 50%</option>
-          </select>
-        </div>
-        <div class="filter-field">
-          <label for="filter-sort">Sortare</label>
-          <select id="filter-sort" name="sort">
-            <option value="discount_desc"${filterValues.sort === 'discount_desc' ? ' selected' : ''}>Reducere maximă</option>
-            <option value="price_asc"${filterValues.sort === 'price_asc' ? ' selected' : ''}>Preț crescător</option>
-            <option value="price_desc"${filterValues.sort === 'price_desc' ? ' selected' : ''}>Preț descrescător</option>
-            <option value="name_asc"${filterValues.sort === 'name_asc' ? ' selected' : ''}>Nume A&ndash;Z</option>
-          </select>
-        </div>
-        <div class="filter-field">
-          <label for="filter-page-size">Produse pe pagină</label>
-          <select id="filter-page-size">
-            ${pageSizes
-              .map((size) => `<option value="${size}"${size === pageSize ? ' selected' : ''}>${size || 'Toate'}</option>`)
-              .join('')}
-          </select>
-        </div>
+        ${renderChips({ legend: 'Noutăți', name: 'isNew', options: [{ value: '1', label: 'Doar produse noi azi' }], selected: filterValues.isNew, escapeHtml })}
+        ${renderChips({ legend: 'Tip de produs', name: 'subcategory', options: list('subcategories').map(same), selected: filterValues.subcategory, wide: true, escapeHtml })}
+        ${renderChips({ legend: 'Magazine', name: 'store', options: stores.map((s) => ({ value: s.slug, label: s.name })), selected: filterValues.store, wide: true, escapeHtml })}
       `;
 
   return `
@@ -471,13 +412,35 @@ function renderFilterPanel({ kind, type, initialFilters, filterValues, isOpen, p
           ? '<button type="button" class="btn-link" id="quick-reset-filters-btn">Resetează filtrele</button>'
           : ''
       }
+      <div class="toolbar-options">
+        <label class="toolbar-field" for="sort-select"><span>Sortează după</span>
+          <select id="sort-select" aria-label="Sortează după">
+            ${SORT_OPTIONS[type]
+              .map(([value, label]) => `<option value="${value}"${value === filterValues.sort ? ' selected' : ''}>${label}</option>`)
+              .join('')}
+          </select>
+        </label>
+        ${
+          type === 'food'
+            ? ''
+            : `
+              <div class="toolbar-field">
+                <select id="page-size-select" aria-label="Produse pe pagină">
+                  ${pageSizes
+                    .map((size) => `<option value="${size}"${size === pageSize ? ' selected' : ''}>${size ? `${size} pe pagină` : 'Toate'}</option>`)
+                    .join('')}
+                </select>
+              </div>
+            `
+        }
+      </div>
     </div>
     <form class="card filter-panel" id="store-filter-panel"${isOpen ? '' : ' hidden'}>
       <div class="filter-grid">
         ${fieldsMarkup}
       </div>
       <div class="filter-actions">
-        <button type="submit" class="btn btn-primary">Aplică filtre</button>
+        <button type="submit" class="btn btn-primary">Aplică filtrele</button>
         <button type="button" class="btn" id="filter-reset-btn">Resetează</button>
       </div>
     </form>
@@ -862,7 +825,7 @@ export async function renderListingPage({ kind, slug = '', query = '' }, ctx) {
       `;
       document
         .getElementById('empty-reset-filters-btn')
-        ?.addEventListener('click', () => load(getDefaultFilters(storeType)));
+        ?.addEventListener('click', () => load({ ...getDefaultFilters(storeType), sort: filterValues.sort }));
       return;
     }
 
@@ -906,7 +869,7 @@ export async function renderListingPage({ kind, slug = '', query = '' }, ctx) {
       return {
         q: String(fd.get('q') || '').trim(),
         offerType: String(fd.get('offerType') || 'toate'),
-        sort: String(fd.get('sort') || 'expires_asc'),
+        sort: filterValues.sort,
       };
     }
     return {
@@ -918,7 +881,7 @@ export async function renderListingPage({ kind, slug = '', query = '' }, ctx) {
       minPrice: String(fd.get('minPrice') || '').trim(),
       maxPrice: String(fd.get('maxPrice') || '').trim(),
       minDiscount: String(fd.get('minDiscount') || 'toate'),
-      sort: String(fd.get('sort') || 'discount_desc'),
+      sort: filterValues.sort,
     };
   }
 
@@ -968,18 +931,27 @@ export async function renderListingPage({ kind, slug = '', query = '' }, ctx) {
     }
 
     const handleReset = () => {
-      const defaults = getDefaultFilters(storeType);
+      const defaults = { ...getDefaultFilters(storeType), sort: filterValues.sort };
       load(kind === 'search' ? { ...defaults, q: filterValues.q } : defaults);
     };
 
     document.getElementById('filter-reset-btn')?.addEventListener('click', handleReset);
     document.getElementById('quick-reset-filters-btn')?.addEventListener('click', handleReset);
 
-    const pageSizeEl = document.getElementById('filter-page-size');
+    // Pagina se redeseneaza, deci ce era completat in caseta se aplica odata cu alegerea, iar focusul revine pe lista
+    const applyFromToolbar = async (id, changes = {}) => {
+      await load({ ...readFormValues(filterPanel), ...changes });
+      document.getElementById(id)?.focus({ preventScroll: true });
+    };
+
+    const sortEl = document.getElementById('sort-select');
+    sortEl.addEventListener('change', () => applyFromToolbar('sort-select', { sort: sortEl.value }));
+
+    const pageSizeEl = document.getElementById('page-size-select');
     pageSizeEl?.addEventListener('change', () => {
       pageSize = Number(pageSizeEl.value);
       savePageSize(pageSize);
-      load(filterValues);
+      applyFromToolbar('page-size-select');
     });
 
     const storeFavBtn = document.getElementById('store-fav-btn');
