@@ -8,7 +8,7 @@ const FILE = 'catalog.json';
 const DEFAULT_URL = `https://raw.githubusercontent.com/wateramazing/Proiect-PCLP/${BRANCH}/${FILE}`;
 const TABLES = ['products', 'food_offers'];
 // Dupa atat timp preturile nu mai sunt de incredere
-const MAX_AGE_DAYS = 7;
+const MAX_AGE_DAYS = 14;
 
 function exportCatalog(db) {
   const stores = {};

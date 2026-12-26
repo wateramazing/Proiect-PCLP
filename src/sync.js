@@ -2601,6 +2601,12 @@ async function main() {
     try {
       require('./catalog-snapshot').publishCatalog(db);
       console.log('Catalog publicat pentru site.');
+      // Cu linkul din Render in .env, site-ul se republica imediat, nu abia a doua zi
+      if (process.env.RENDER_DEPLOY_HOOK) {
+        const res = await fetch(process.env.RENDER_DEPLOY_HOOK, { method: 'POST', signal: AbortSignal.timeout(30000) });
+        if (!res.ok) throw new Error(`Render a raspuns HTTP ${res.status}`);
+        console.log('Site-ul se actualizeaza in cateva minute.');
+      }
     } catch (err) {
       console.error('[EROARE CATALOG]', err.message);
       process.exitCode = 1;
